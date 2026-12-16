@@ -215,13 +215,13 @@ export function extractReportSpeechHints(html) {
 // 'ok'} honest on the mtime-fallback path: a first-run failure writes a NEW
 // diagnostics file, which a new-file/mtime poll would otherwise celebrate as a
 // success. Operates on a normalized report ({summary, html}); returns false for
-// anything unusable so a missing body never reads as an error.
+// anything unusable so a missing body never reads as an error. Every failure
+// report the job has written opens with this lede; a Diagnostics heading alone
+// can be ordinary news coverage.
 export function isErrorReport(report) {
   if (!report || typeof report !== 'object') return false
   const text = typeof report.summary === 'string' ? report.summary : ''
-  const html = typeof report.html === 'string' ? report.html : ''
   return /^(?:(?:today['’]s|news) )?digest (?:could not be generated|couldn['’]t be generated|unavailable)\b/i.test(text.trim())
-    || /<h2\b[^>]*>\s*Diagnostics\s*<\/h2>/i.test(html)
 }
 
 export function normalizeHtmlReport(html, fallbackDate = '') {
