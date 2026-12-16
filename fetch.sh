@@ -698,49 +698,57 @@ REPORT_URL="$API_BASE_URL/api/storage/apps/$APP_ID/reports/$TODAY.html"
 REPORT_META_URL="$API_BASE_URL/api/storage/apps/$APP_ID/reports/$TODAY.meta.json"
 USER_TURN="Today is $TODAY. Search the web for today's major news, then output only the HTML report and any inert speech or questions carriers permitted by the system prompt — no prose, no markdown, no code fences. Start with <article class=\"news-report\" data-date=\"$TODAY\">."
 
-write_report_meta() {
-  status="$1"
-  meta_payload="$WORK_DIR/report-meta-$status.json"
-  existing_meta="$WORK_DIR/existing-meta-$status.json"
+# Bind any replacement to the bytes just read. Only a genuine 404 permits
+# creation; a failed GET or a response without a version grants no write.
+read_for_update() {
+  local url="$1" file="$2" code version
+  code=$(curl -sS -D "$file.headers" -o "$file" -w "%{http_code}" \
+    -X GET "$url" -H "X-Mobius-Version: 1" \
+    -H "Authorization: Bearer $AUTH_TOKEN") || return 1
+  case "$code" in
+    404) echo "If-None-Match: *" ;;
+    200)
+      version=$(awk 'tolower($1) == "etag:" {sub(/\r$/, "", $2); print $2}' "$file.headers")
+      [ -n "$version" ] || return 1
+      echo "If-Match: $version" ;;
+    *) return 1 ;;
+  esac
+}
 
-  # The sidecar is now a small status marker used by the rerun-overwrite guard:
-  # a ready meta means a later failed same-day rerun must not replace the good
-  # digest with diagnostics HTML. Preserve a legacy chat_id if one exists, but
-  # the current app-scoped chat persists separately at chat_id.json.
-  CHAT_ID=""
-  EXISTING_CODE=$(curl -sS -o "$existing_meta" -w "%{http_code}" \
-    -X GET "$REPORT_META_URL" \
-    -H "Authorization: Bearer $AUTH_TOKEN") || EXISTING_CODE=000
-  if [ "$EXISTING_CODE" = "200" ]; then
-    CHAT_ID=$(python3 - "$existing_meta" <<'PY' 2>>"$LOG_FILE"
+read_report_meta() {
+  local file="$WORK_DIR/existing-meta.json"
+  META_CONDITION=$(read_for_update "$REPORT_META_URL" "$file") || return 1
+  if [ "$META_CONDITION" = "If-None-Match: *" ]; then
+    echo '{}' > "$file" || return 1
+  fi
+  EXISTING_STATUS=$(python3 - "$file" <<'PY' 2>>"$LOG_FILE"
 import json
 import sys
-try:
-    with open(sys.argv[1], encoding="utf-8") as f:
-        data = json.load(f)
-    chat_id = data.get("chat_id")
-    if isinstance(chat_id, str) and chat_id.strip():
-        print(chat_id.strip())
-except Exception:
-    pass
+with open(sys.argv[1], encoding="utf-8") as f:
+    print(json.load(f).get("status", ""))
 PY
 )
-  fi
+}
 
-  if [ -n "$CHAT_ID" ]; then
-    log "Preserving legacy report chat id for $TODAY (chat_id=$CHAT_ID)"
+write_report_meta() {
+  local status="$1" meta_payload="$WORK_DIR/report-meta.json"
+  # A failed run reuses the sidecar version checked before saving diagnostics.
+  if [ "$status" = "ready" ] && ! read_report_meta; then
+    log "WARN: skipping metadata update; could not read previous metadata"
+    return
   fi
-
-  python3 - "$meta_payload" "$CHAT_ID" "$TODAY" "$PROVIDER" "$MODEL" "$status" <<'PY' 2>>"$LOG_FILE"
+  if ! python3 - "$meta_payload" "$WORK_DIR/existing-meta.json" "$TODAY" "$PROVIDER" "$MODEL" "$status" <<'PY' 2>>"$LOG_FILE"
 import json
 import sys
 from datetime import datetime, timezone
 
-out_path, chat_id, today, provider, model, status = sys.argv[1:7]
+out_path, previous, today, provider, model, status = sys.argv[1:7]
+with open(previous, encoding="utf-8") as f:
+    chat_id = json.load(f).get("chat_id")
 payload = {
     # null unless a prior run already linked a chat to this date; the app
     # opens the main chat on demand when this is absent.
-    "chat_id": chat_id or None,
+    "chat_id": (chat_id.strip() or None) if isinstance(chat_id, str) else None,
     "report_date": today,
     "provider": provider,
     "model": model or None,
@@ -750,9 +758,13 @@ payload = {
 with open(out_path, "w", encoding="utf-8") as f:
     json.dump(payload, f, ensure_ascii=False)
 PY
+  then
+    log "WARN: could not prepare report metadata"
+    return
+  fi
 
   META_CODE=$(curl -sS -o /dev/null -w "%{http_code}" \
-    -X PUT "$REPORT_META_URL" \
+    -X PUT "$REPORT_META_URL" -H "$META_CONDITION" \
     -H "Authorization: Bearer $AUTH_TOKEN" \
     -H "Content-Type: application/json" \
     --data-binary @"$meta_payload") || META_CODE=000
@@ -764,39 +776,22 @@ PY
 }
 
 existing_ready_report() {
-  existing_meta="$WORK_DIR/existing-ready-meta.json"
-  existing_html="$WORK_DIR/existing-ready-report.html"
-  EXISTING_META_CODE=$(curl -sS -o "$existing_meta" -w "%{http_code}" \
-    -X GET "$REPORT_META_URL" \
-    -H "Authorization: Bearer $AUTH_TOKEN") || EXISTING_META_CODE=000
-  if [ "$EXISTING_META_CODE" = "200" ]; then
-    EXISTING_STATUS=$(python3 - "$existing_meta" <<'PY' 2>>"$LOG_FILE"
-import json
-import sys
-try:
-    with open(sys.argv[1], encoding="utf-8") as f:
-        data = json.load(f)
-    status = data.get("status")
-    if isinstance(status, str):
-        print(status)
-except Exception:
-    pass
-PY
-)
-    if [ "$EXISTING_STATUS" = "ready" ]; then
-      return 0
-    fi
+  local existing_html="$WORK_DIR/existing-ready-report.html"
+  read_report_meta || return 2
+  if [ "$EXISTING_STATUS" = "ready" ]; then
+    return 0
   fi
-
-  EXISTING_HTML_CODE=$(curl -sS -o "$existing_html" -w "%{http_code}" \
-    -X GET "$REPORT_URL" \
-    -H "Authorization: Bearer $AUTH_TOKEN") || EXISTING_HTML_CODE=000
-  if [ "$EXISTING_HTML_CODE" = "200" ]; then
-    if ! grep -Eqi "Today's digest could not be generated|<h2>Diagnostics</h2>|couldn't be generated|digest unavailable" "$existing_html"; then
-      return 0
-    fi
+  REPORT_CONDITION=$(read_for_update "$REPORT_URL" "$existing_html") || return 2
+  if [ "$REPORT_CONDITION" = "If-None-Match: *" ]; then
+    return 1
   fi
-  return 1
+  # Only the job's own diagnostic template is safe to replace. News prose
+  # may itself mention a report that couldn't be generated.
+  if grep -Fq "<p>Today's digest could not be generated." "$existing_html" &&
+     grep -Fq '<h2>Diagnostics</h2>' "$existing_html"; then
+    return 1
+  fi
+  return 0
 }
 
 run_agent_cli() {
@@ -1320,9 +1315,14 @@ PRESERVED_READY=0
 if existing_ready_report; then
   PRESERVED_READY=1
   log "Existing ready digest for $TODAY preserved; not overwriting with error report."
+elif [ "$?" -ne 1 ]; then
+  log "WARN: could not verify the saved digest; skipping diagnostics"
+  emit_cron_summary "error" "$CLI_EXIT" 0 "could not verify existing digest"
+  write_run_status "error" "Generation failed; the saved digest could not be checked."
+  exit 1
 else
   PUT_CODE=$(curl -sS -o /dev/null -w "%{http_code}" \
-    -X PUT "$REPORT_URL" \
+    -X PUT "$REPORT_URL" -H "$REPORT_CONDITION" \
     -H "Authorization: Bearer $AUTH_TOKEN" \
     -H "Content-Type: text/html; charset=utf-8" \
     --data-binary @"$ERROR_FILE") || PUT_CODE=000

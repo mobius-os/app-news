@@ -220,7 +220,8 @@ export function isErrorReport(report) {
   if (!report || typeof report !== 'object') return false
   const text = typeof report.summary === 'string' ? report.summary : ''
   const html = typeof report.html === 'string' ? report.html : ''
-  return /could not be generated|Diagnostics|digest unavailable/i.test(`${text} ${html}`)
+  return /^(?:(?:today['’]s|news) )?digest (?:could not be generated|couldn['’]t be generated|unavailable)\b/i.test(text.trim())
+    || /<h2\b[^>]*>\s*Diagnostics\s*<\/h2>/i.test(html)
 }
 
 export function normalizeHtmlReport(html, fallbackDate = '') {
