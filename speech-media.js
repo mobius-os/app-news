@@ -288,49 +288,61 @@ export function createSpeechMediaBridge({
     } catch {}
   }
 
+  // The next player can reuse this element while play() or suspend()
+  // from the previous stream is still settling.
+  const active = () => !disposed && element.srcObject === stream
+
   const dispose = () => {
     if (disposed) return
     disposed = true
-    element.pause()
-    element.srcObject = null
+    const ownsStream = element.srcObject === stream
+    if (ownsStream) {
+      element.pause()
+      element.srcObject = null
+    }
     for (const track of stream?.getTracks?.() || []) {
       try { track.stop() } catch {}
     }
     // Media Session is shared browser state. A cached News frame can unmount
     // after another player has taken focus, so only undo handlers while our
     // exact metadata object still identifies us as the owner.
-    if (session && session.metadata === ownedMetadata) {
+    const ownsSession = !session || session.metadata === ownedMetadata
+    if (session && ownsSession) {
       setPlaybackState('none')
       session.metadata = null
       for (const action of MEDIA_ACTIONS) setActionHandler(session, action, null)
     }
-    try { if (audioSession) audioSession.type = 'auto' } catch {}
+    if (ownsStream && ownsSession) {
+      try { if (audioSession) audioSession.type = 'auto' } catch {}
+    }
+  }
+
+  async function pause() {
+    if (!active()) return
+    if (context.state !== 'closed') await context.suspend()
+    if (!active()) return
+    element.pause()
+    setPlaybackState('paused')
   }
 
   return {
     destination,
     async start() {
-      if (disposed) return
+      if (!active()) return
       // Claim media playback inside the user's tap, then leave both clocks
       // paused while the model starts. Real audio can now begin with the media
       // element already consuming instead of inheriting a long-running silent
       // stream whose playout clock may have drifted.
       await element.play()
-      if (context.state !== 'closed') await context.suspend()
-      element.pause()
-      setPlaybackState('paused')
+      await pause()
     },
-    async pause() {
-      if (disposed) return
-      if (context.state !== 'closed') await context.suspend()
-      element.pause()
-      setPlaybackState('paused')
-    },
+    pause,
     async resume() {
-      if (disposed) return
+      if (!active()) return
       await element.play()
+      if (!active()) return
       if (context.state !== 'closed') await context.resume()
-      setPlaybackState('playing')
+      if (active()) setPlaybackState('playing')
     },
     finish() {
       dispose()
