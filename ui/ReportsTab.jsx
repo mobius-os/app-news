@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react'
 import { flushSync } from 'react-dom'
+import { ChevronRight } from '@openai/apps-sdk-ui/components/Icon'
 import { formatDate, decideGenerateOutcome, selectRefreshTriggers } from '../domain.js'
-import { isErrorReport } from '../report-schema.mjs'
+import { isErrorReport, reportMastheadTitle } from '../report-schema.mjs'
 import {
   readCache,
   writeCache,
@@ -393,17 +394,18 @@ export function ReportsTab({ appId, token, online, preferences, onSetup, onReque
         </div>
       )}
       <div className="nw-top-row">
+        <h2 className="nw-feed-heading">Digests</h2>
         <button
           type="button"
-          className="nw-generate-btn"
+          className="nw-btn"
           onClick={() => onRequestGenerate?.(handleGenerate)}
           disabled={generateDisabled}
           title={!online ? 'Online required to trigger a fetch' : undefined}
         >
           {generating ? 'Generating…' : 'Generate report now'}
         </button>
-        {statusMsg && <span className="nw-status-hint">{statusMsg}</span>}
-        {errorMsg && <span className="nw-error-toast">{errorMsg}</span>}
+        {statusMsg && <span className="nw-feed-status nw-status-hint" role="status">{statusMsg}</span>}
+        {errorMsg && <span className="nw-feed-status nw-error-toast" role="alert">{errorMsg}</span>}
       </div>
 
       {entries.length === 0 ? (
@@ -412,7 +414,7 @@ export function ReportsTab({ appId, token, online, preferences, onSetup, onReque
             <div className="nw-empty__mark" aria-hidden="true">!</div>
             <h2 className="nw-empty__title">Reports could not load</h2>
             <p className="nw-empty__subtitle">Check your connection and try again.</p>
-            <button type="button" className="nw-btn-secondary" onClick={() => refreshReports()}>
+            <button type="button" className="nw-btn" onClick={() => refreshReports()}>
               Retry
             </button>
           </div>
@@ -421,29 +423,35 @@ export function ReportsTab({ appId, token, online, preferences, onSetup, onReque
             <div className="nw-empty__mark" aria-hidden="true">N</div>
             <h2 className="nw-empty__title">No digests yet</h2>
             <p className="nw-empty__subtitle">
-              Choose a brief, schedule, and model before relying on scheduled reports.
+              Start with your editorial prompt, then generate a digest or set a daily time.
             </p>
-            <button type="button" className="nw-btn-secondary" onClick={onSetup}>
+            <button type="button" className="nw-btn" onClick={onSetup}>
               Open Settings
             </button>
           </div>
         )
       ) : (
         <div className="nw-feed-list">
-          {entries.map((entry) => (
-            <button
-              key={`${entry.date}:${entry.mtime || ''}`}
-              type="button"
-              className="nw-feed-item"
-              aria-busy={openingDate === entry.date || undefined}
-              onClick={() => openDetail(entry)}
-            >
-              <div className="nw-feed-date">{formatDate(entry.date)}</div>
-              <div className="nw-feed-summary">
-                {cachedReports[entry.date]?.summary || 'Tap to read'}
-              </div>
-            </button>
-          ))}
+          {entries.map((entry) => {
+            const report = cachedReports[entry.date]
+            const headline = reportMastheadTitle(report)
+            return (
+              <button
+                key={`${entry.date}:${entry.mtime || ''}`}
+                type="button"
+                className="nw-feed-item"
+                aria-busy={openingDate === entry.date || undefined}
+                onClick={() => openDetail(entry)}
+              >
+                <span className="nw-feed-copy">
+                  {headline && <strong className="nw-feed-headline">{headline}</strong>}
+                  <time className="nw-feed-date" dateTime={entry.date}>{formatDate(entry.date)}</time>
+                  {report?.summary && <span className="nw-feed-summary">{report.summary}</span>}
+                </span>
+                <ChevronRight className="nw-feed-chevron" width={16} height={16} aria-hidden="true" />
+              </button>
+            )
+          })}
         </div>
       )}
       {detail && (
