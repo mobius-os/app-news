@@ -724,7 +724,7 @@ export function SettingsTab({
         // on-demand entry points (source distinguishes which button).
         window.mobius?.signal?.('error', { message: `run-job failed: HTTP ${result.status}`, source: 'run_now' })
       } else {
-        setRunNowToast('Started — your digest will appear in Reports shortly.')
+        setRunNowToast('Requested — check Reports for the digest. Skipped if a run is still finishing.')
         // On-demand pull accepted. Reuse the Reports tab's generate_started
         // name (ReportsTab handleGenerate) so a "Run now" digest is counted as
         // the same on-demand event, not a parallel one.

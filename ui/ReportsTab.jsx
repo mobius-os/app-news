@@ -12,9 +12,11 @@ import {
 import { signal, signalError } from '../signals.js'
 import { ReportReader } from './ReportReader.jsx'
 
-function todayStorageDate() {
-  const d = new Date()
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+// Shown when an accepted trigger can no longer be expected to bring a result
+// (see decideGenerateOutcome).
+const UNCONFIRMED_RUN_MESSAGES = {
+  'not-started': 'News couldn’t confirm that a new run started. The last one may still be finishing — try again in a moment.',
+  lost: 'News couldn’t confirm how that run ended. Check today’s report, or try again.',
 }
 
 function ageDays(dateStr) {
@@ -69,22 +71,31 @@ export function ReportsTab({ appId, token, online, preferences, onSetup, onReque
     })
   }, [appId, entries])
 
+  // Stop waiting for a manual generation and offer Generate again. Returns
+  // false when another relist already ended it.
+  const endGeneration = useCallback((active) => {
+    // Idempotency guard: two relists (the 15s poll and a visibility/online
+    // relist) can both observe the same terminal after their awaits. Only the
+    // first settles — a stale caller finds the ref already cleared and bails, so
+    // generate_completed can't fire twice.
+    if (activeGenerationRef.current !== active) return false
+    if (pollRef.current) {
+      clearInterval(pollRef.current)
+      pollRef.current = null
+    }
+    activeGenerationRef.current = null
+    setGenerating(null)
+    generatingRef.current = false
+    return true
+  }, [])
+
   // Terminate a manual generation honestly: stop the poll, cache the landed
   // body, clear the busy state, and surface the outcome. `status` is 'ok' or
   // 'error'; on 'error' the banner shows the run's own explanation when it
   // recorded one, and the existing feed (which may hold a preserved good
   // digest) is left intact.
   const settleGeneration = useCallback((active, finalEntries, status, freshBody, message = '') => {
-    // Idempotency guard: two relists (the 15s poll and a visibility/online
-    // relist) can both observe the same terminal after their awaits. Only the
-    // first settles — a stale caller finds the ref already cleared and bails, so
-    // generate_completed can't fire twice.
-    if (activeGenerationRef.current !== active) return
-    if (pollRef.current) {
-      clearInterval(pollRef.current)
-      pollRef.current = null
-    }
-    activeGenerationRef.current = null
+    if (!endGeneration(active)) return
     if (freshBody && freshBody.date) {
       const sourceMtime = finalEntries.find((entry) => entry.date === freshBody.date)?.mtime || ''
       setReportCache((prev) => {
@@ -96,8 +107,6 @@ export function ReportsTab({ appId, token, online, preferences, onSetup, onReque
         return next
       })
     }
-    setGenerating(null)
-    generatingRef.current = false
     const seconds = Math.max(0, Math.round((Date.now() - active.started) / 1000))
     if (status === 'ok') {
       setErrorMsg('')
@@ -112,7 +121,7 @@ export function ReportsTab({ appId, token, online, preferences, onSetup, onReque
     // "Report ready." toast no longer fire for a landed ERROR report, so
     // Reflection's success counts stay honest.
     signal('generate_completed', { status, seconds })
-  }, [appId])
+  }, [appId, endGeneration])
 
   // Decide whether the in-flight manual generation has finished and, if so,
   // settle it. PRIMARY signal is the run-status side file
@@ -120,32 +129,41 @@ export function ReportsTab({ appId, token, online, preferences, onSetup, onReque
   // when the overwrite guard leaves today's report untouched (a failed rerun
   // that preserves a good digest), the exact case the mtime heuristic below
   // cannot see (the blocker this closes). When run.json is ABSENT (pre-upgrade
-  // fetch.sh, or a timezone-mismatched report date) we fall back to the legacy
-  // new-file/mtime detection and gate its success on the landed report's kind.
-  const evaluateGeneration = useCallback(async (active, finalEntries) => {
-    const runStatus = await loadRunStatus(appId, token, todayStorageDate())
-    const outcome = decideGenerateOutcome(runStatus, { finishedAt: active.beforeRunFinishedAt })
-    if (outcome.kind === 'running') return
+  // fetch.sh) we fall back to the legacy new-file/mtime detection and gate its
+  // success on the landed report's kind.
+  const evaluateGeneration = useCallback(async (active, { entries: finalEntries, runDate }, waitedMs) => {
+    const runStatus = runDate ? await loadRunStatus(appId, token, runDate) : null
+    // A record that is listed but can't be read may belong to a run in flight.
+    const record = runDate ? runStatus || {} : null
+    const outcome = decideGenerateOutcome(record, { finishedAt: active.beforeRunFinishedAt }, waitedMs)
     if (outcome.kind === 'done') {
-      // run.json is keyed to today; today's stored report is the source of
-      // truth for the body (the good digest on a preserved failure, the error
-      // report on a first-run failure, the fresh digest on success).
-      const todayEntry = finalEntries.find((e) => e.date === todayStorageDate())
-      const freshBody = todayEntry ? await loadReportBody(appId, token, todayEntry) : null
+      // The stored report for the run's date is the source of truth for the
+      // body (the good digest on a preserved failure, the error report on a
+      // first-run failure, the fresh digest on success).
+      const runEntry = finalEntries.find((e) => e.date === runDate)
+      const freshBody = runEntry ? await loadReportBody(appId, token, runEntry) : null
       settleGeneration(active, finalEntries, outcome.status, freshBody, outcome.message)
       return
     }
-    // outcome.kind === 'no-run-json' — legacy mtime / new-file heuristic.
-    const done = finalEntries.find((e) =>
+    // No readable run.json — legacy mtime / new-file heuristic.
+    const done = !runStatus && finalEntries.find((e) =>
       !active.knownFiles.has(`${e.date}.${e.ext || 'html'}`)
       || (e.mtime && e.mtime !== active.beforeMtime[e.date]))
-    if (!done) return
-    const freshBody = await loadReportBody(appId, token, done)
-    const status = isErrorReport(freshBody) ? 'error' : 'ok'
-    settleGeneration(active, finalEntries, status, freshBody)
-  }, [appId, token, settleGeneration])
+    if (done) {
+      const freshBody = await loadReportBody(appId, token, done)
+      const status = isErrorReport(freshBody) ? 'error' : 'ok'
+      settleGeneration(active, finalEntries, status, freshBody)
+      return
+    }
+    const message = UNCONFIRMED_RUN_MESSAGES[outcome.kind]
+    if (!message || !endGeneration(active)) return
+    setStatusMsg('')
+    setErrorMsg(message)
+    signalError(`run ${outcome.kind}`, 'generate')
+  }, [appId, token, endGeneration, settleGeneration])
 
   const refreshReports = useCallback(async ({ signalReady = false } = {}) => {
+    const askedAt = Date.now()
     const listed = await loadReportEntries(appId, token)
     let finalEntries = []
     if (!listed.ok) {
@@ -178,7 +196,9 @@ export function ReportsTab({ appId, token, online, preferences, onSetup, onReque
     if (signalReady) signal('app_ready', { item_count: finalEntries.length })
 
     const active = activeGenerationRef.current
-    if (active) await evaluateGeneration(active, finalEntries)
+    // Judge the listing by when it was requested: one older than the trigger
+    // says nothing about it, and a device can sleep while a request is open.
+    if (active && askedAt >= active.started) await evaluateGeneration(active, listed, askedAt - active.started)
     return finalEntries
   }, [appId, token, evaluateGeneration])
 
@@ -325,13 +345,26 @@ export function ReportsTab({ appId, token, online, preferences, onSetup, onReque
     generatingRef.current = true
     setErrorMsg('')
     setStatusMsg('Generating report…')
-    const knownFiles = new Set(entries.map((e) => `${e.date}.${e.ext || 'html'}`))
+    const failStart = (message, reason) => {
+      setStatusMsg('')
+      setErrorMsg(message)
+      generatingRef.current = false
+      signalError(reason, 'generate')
+    }
+    const before = await loadReportEntries(appId, token)
+    const priorRun = before.runDate ? await loadRunStatus(appId, token, before.runDate) : null
+    if (!before.ok || (before.runDate && !priorRun)) {
+      // Without the baseline, an earlier run's result would pass for this one's.
+      failStart('Could not check the last run. Try again.', 'run baseline unavailable')
+      return
+    }
+    const knownFiles = new Set(before.entries.map((e) => `${e.date}.${e.ext || 'html'}`))
     const beforeMtime = {}
     // fetch.sh overwrites reports/<today>.html, so a same-day
     // regeneration shows up as today's modified_at advancing, not as a
     // new date. Snapshot the baseline before starting so a fast job
     // landing mid-call can't poison the poll's change-detection.
-    for (const e of entries) beforeMtime[e.date] = e.mtime
+    for (const e of before.entries) beforeMtime[e.date] = e.mtime
     // Baseline for run-status completion detection: run.json.finished_at as it
     // stands BEFORE we trigger this run. Captured before the POST on purpose —
     // fetch.sh can write its terminal within a second (e.g. CLI-not-installed),
@@ -340,11 +373,7 @@ export function ReportsTab({ appId, token, online, preferences, onSetup, onReque
     // DIFFERENT finished_at is how the poll knows this run finished, even when
     // the overwrite guard leaves today's report (and its mtime) untouched
     // because a good digest was preserved (see decideGenerateOutcome).
-    let beforeRunFinishedAt = null
-    try {
-      const prior = await loadRunStatus(appId, token, todayStorageDate())
-      beforeRunFinishedAt = prior?.finished_at ?? null
-    } catch { beforeRunFinishedAt = null }
+    const beforeRunFinishedAt = priorRun?.finished_at ?? null
     let started
     try {
       const result = await fetch(`/api/apps/${appId}/run-job`, {
@@ -352,18 +381,15 @@ export function ReportsTab({ appId, token, online, preferences, onSetup, onReque
         headers: { Authorization: `Bearer ${token}` },
       })
       if (!result.ok) {
-        setStatusMsg('')
-        setErrorMsg(result.status ? `Could not start job (HTTP ${result.status}).` : 'Could not reach the server.')
-        generatingRef.current = false
-        signalError(`run-job failed: HTTP ${result.status || 0}`, 'generate')
+        failStart(
+          result.status ? `Could not start job (HTTP ${result.status}).` : 'Could not reach the server.',
+          `run-job failed: HTTP ${result.status || 0}`,
+        )
         return
       }
       started = Date.now()
     } catch (e) {
-      setStatusMsg('')
-      setErrorMsg('Could not reach the server.')
-      generatingRef.current = false
-      signalError(e?.message || 'Could not reach the server', 'generate')
+      failStart('Could not reach the server.', e?.message || 'Could not reach the server')
       return
     }
     signal('generate_started')
@@ -375,11 +401,12 @@ export function ReportsTab({ appId, token, online, preferences, onSetup, onReque
     if (pollRef.current) clearInterval(pollRef.current)
     // The run.json poll (evaluateGeneration) plus visibility/online relists
     // handle completion. This quiet fallback stays active for long NEWS_TIMEOUT
-    // runs instead of declaring a false timeout after 90 seconds.
+    // runs instead of declaring a false timeout after 90 seconds. It gives up
+    // early only when no run has started (see decideGenerateOutcome).
     pollRef.current = setInterval(async () => {
       refreshReports()
     }, 15_000)
-  }, [appId, token, entries, refreshReports])
+  }, [appId, token, refreshReports])
 
   if (loading) return <div className="nw-loading">Loading reports…</div>
 

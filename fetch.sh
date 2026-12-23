@@ -72,6 +72,8 @@ log() {
   echo "[$TODAY $(TZ="$RUN_TZ" date +%H:%M:%S)] $*" >> "$LOG_FILE"
 }
 
+# Every exit publishes write_run_status first: these best-effort retries must
+# not hold the Reports poll on "Generating…" after the run has finished.
 emit_cron_summary() {
   status="$1"
   cli_exit="${2:-0}"
@@ -117,33 +119,36 @@ entry = {
 
 path = f"/api/storage/apps/{urllib.parse.quote(app_id, safe='')}/signals.jsonl"
 url = base.rstrip("/") + path
-headers = {"Authorization": "Bearer " + token}
-text = ""
-try:
-    req = urllib.request.Request(url, headers=headers)
-    with urllib.request.urlopen(req, timeout=15) as response:
-        if response.status == 200:
-            text = response.read().decode("utf-8", errors="replace")
-except urllib.error.HTTPError as exc:
-    if exc.code != 404:
-        pass
-except Exception:
-    pass
+headers = {"Authorization": "Bearer " + token, "X-Mobius-Version": "1"}
+summary = json.dumps(entry, separators=(",", ":"), ensure_ascii=False)
+# This signal is best-effort. Never truncate history just to record a run.
+for attempt in range(3):
+    try:
+        req = urllib.request.Request(url, headers=headers)
+        with urllib.request.urlopen(req, timeout=15) as response:
+            version = response.headers.get("ETag")
+            if response.status != 200 or not version:
+                break
+            condition = {"If-Match": version}
+            text = response.read().decode("utf-8")
+    except urllib.error.HTTPError as exc:
+        if exc.code != 404:
+            break
+        condition = {"If-None-Match": "*"}
+        text = ""
 
-lines = [line for line in text.splitlines() if line.strip()]
-lines = (lines + [json.dumps(entry, separators=(",", ":"), ensure_ascii=False)])[-500:]
-body = ("\n".join(lines) + "\n").encode("utf-8")
-req = urllib.request.Request(
-    url,
-    data=body,
-    method="PUT",
-    headers={
-        "Authorization": "Bearer " + token,
-        "Content-Type": "text/plain; charset=utf-8",
-    },
-)
-with urllib.request.urlopen(req, timeout=15):
-    pass
+    lines = [line for line in text.split("\n") if line.strip()]
+    body = ("\n".join(lines[-499:] + [summary]) + "\n").encode("utf-8")
+    req = urllib.request.Request(
+        url, data=body, method="PUT",
+        headers={**headers, **condition, "Content-Type": "text/plain; charset=utf-8"},
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=15):
+            break
+    except urllib.error.HTTPError as exc:
+        if exc.code != 412:
+            raise
 PY
 }
 
@@ -252,8 +257,8 @@ write_run_status "running"
 SYSTEM_FILE="$SCRIPT_DIR/system-prompt.md"
 if [ ! -r "$SYSTEM_FILE" ]; then
   log "ERROR: bundled system-prompt.md is missing or unreadable"
+  write_run_status "error" "Today's digest couldn't be generated because a News app file is missing. Update or reinstall News, then try again."
   emit_cron_summary "error" 0 0 "bundled system-prompt.md is unavailable"
-  write_run_status "error" "bundled system-prompt.md is unavailable"
   exit 1
 fi
 
@@ -264,8 +269,8 @@ TOPICS_CODE=$(curl -sS -o "$TOPICS_FILE" -w "%{http_code}" \
 
 if [ "$TOPICS_CODE" != "200" ]; then
   log "ERROR: failed to fetch topics.txt (HTTP $TOPICS_CODE)"
+  write_run_status "error" "Today's digest couldn't be generated because News couldn't read your topics. Check them in Settings, then try again."
   emit_cron_summary "error" 0 0 "failed to fetch topics.txt HTTP $TOPICS_CODE"
-  write_run_status "error" "failed to fetch topics.txt HTTP $TOPICS_CODE"
   exit 1
 fi
 
@@ -529,8 +534,8 @@ JOB_CONTEXT_CODE=$(curl -sS -o "$JOB_CONTEXT_FILE" -w "%{http_code}" \
   "$API_BASE_URL/api/apps/$APP_ID/job-context") || JOB_CONTEXT_CODE=000
 if [ "$JOB_CONTEXT_CODE" != "200" ]; then
   log "ERROR: failed to read supervised job context (HTTP $JOB_CONTEXT_CODE)"
+  write_run_status "error" "Today's digest couldn't be generated because News couldn't read its agent settings. Try again in a moment."
   emit_cron_summary "error" 0 0 "job context unavailable HTTP $JOB_CONTEXT_CODE"
-  write_run_status "error" "job context unavailable HTTP $JOB_CONTEXT_CODE"
   exit 1
 fi
 PROVIDER="claude"
