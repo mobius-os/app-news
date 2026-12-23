@@ -71,9 +71,10 @@ export function ReportsTab({ appId, token, online, preferences, onSetup, onReque
 
   // Terminate a manual generation honestly: stop the poll, cache the landed
   // body, clear the busy state, and surface the outcome. `status` is 'ok' or
-  // 'error'; on 'error' the banner is honest and the existing feed (which may
-  // hold a preserved good digest) is left intact.
-  const settleGeneration = useCallback((active, finalEntries, status, freshBody) => {
+  // 'error'; on 'error' the banner shows the run's own explanation when it
+  // recorded one, and the existing feed (which may hold a preserved good
+  // digest) is left intact.
+  const settleGeneration = useCallback((active, finalEntries, status, freshBody, message = '') => {
     // Idempotency guard: two relists (the 15s poll and a visibility/online
     // relist) can both observe the same terminal after their awaits. Only the
     // first settles — a stale caller finds the ref already cleared and bails, so
@@ -104,7 +105,7 @@ export function ReportsTab({ appId, token, online, preferences, onSetup, onReque
       setTimeout(() => setStatusMsg(''), 3500)
     } else {
       setStatusMsg('')
-      setErrorMsg('That run didn’t finish — your last digest is unchanged. Open today for details.')
+      setErrorMsg(message || 'That run didn’t finish — your last digest is unchanged. Open today for details.')
       setTimeout(() => setErrorMsg(''), 6000)
     }
     // Gated on the real run outcome (should-fix): the completed signal + the
@@ -131,7 +132,7 @@ export function ReportsTab({ appId, token, online, preferences, onSetup, onReque
       // report on a first-run failure, the fresh digest on success).
       const todayEntry = finalEntries.find((e) => e.date === todayStorageDate())
       const freshBody = todayEntry ? await loadReportBody(appId, token, todayEntry) : null
-      settleGeneration(active, finalEntries, outcome.status, freshBody)
+      settleGeneration(active, finalEntries, outcome.status, freshBody, outcome.message)
       return
     }
     // outcome.kind === 'no-run-json' — legacy mtime / new-file heuristic.

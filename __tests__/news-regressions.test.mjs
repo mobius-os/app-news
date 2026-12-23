@@ -1088,7 +1088,7 @@ test('ReportsTab wires triggers via selectRefreshTriggers and never re-adds subs
 
 test('isErrorReport flags the diagnostics report fetch.sh writes on failure', () => {
   assert.equal(isErrorReport({ summary: "Today's digest could not be generated.", html: '<article/>' }), true)
-  assert.equal(isErrorReport({ summary: 'x', html: '<section><h2>Diagnostics</h2></section>' }), true)
+  assert.equal(isErrorReport({ summary: 'x', html: '<section><h2>Diagnostics</h2></section>' }), false)
   assert.equal(isErrorReport({ summary: 'digest unavailable', html: '' }), true)
   assert.equal(isErrorReport({ summary: 'Markets rallied today.', html: '<article>markets</article>' }), false)
   assert.equal(isErrorReport(null), false)

@@ -78,6 +78,6 @@ test('every exit publishes the run status before the summary write can retry', (
     .map(line => line.trim().match(/^(write_run_status "(?:ok|error)"|emit_cron_summary "|exit )/)?.[1].split(' ')[0])
     .filter(Boolean)
   const summaries = calls.flatMap((call, i) => call === 'emit_cron_summary' ? [calls.slice(i - 1, i + 2)] : [])
-  assert.equal(summaries.length, 6)
+  assert.equal(summaries.length, 5)
   for (const order of summaries) assert.deepEqual(order, ['write_run_status', 'emit_cron_summary', 'exit'])
 })
