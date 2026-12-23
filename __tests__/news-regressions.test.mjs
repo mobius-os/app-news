@@ -1104,7 +1104,14 @@ test('fetch.sh writes run-status at start and every terminal, with no stray here
   assert.ok(sh.includes('write_run_status "running"'), 'run started marker')
   assert.ok(sh.includes('write_run_status "ok" "digest saved"'), 'success terminal')
   assert.ok(sh.includes('write_run_status "error" "$NOTIFY_BODY"'), 'preserved + first-run failure terminal')
-  assert.ok(sh.includes('write_run_status "error" "bundled system-prompt.md is unavailable"'), 'early error terminal')
+  const early = [...sh.matchAll(/^ {2}write_run_status "error" "(.*)"$/gm)].map(match => match[1])
+  assert.equal(early.length, 3, 'early error terminals')
+  for (const message of early) {
+    // Reports shows this text as the banner, cut at 180 characters.
+    assert.match(message, /^Today's digest couldn't be generated because /)
+    assert.doesNotMatch(message, /HTTP|\$|\.(txt|md)/)
+    assert.ok(message.length <= 180)
+  }
   assert.ok(sh.includes('.run.json'), 'run-status side file path')
   assert.ok(!/\t\s*}"/.test(sh), 'no stray tab before a notification heredoc closing }"')
 })

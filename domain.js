@@ -118,6 +118,17 @@ export function formatDate(dateStr) {
   })
 }
 
+// The platform accepts a trigger (202) even when it then skips it because the
+// previous job has not exited yet, which happens after that job has published
+// its result. Only a new run record proves that a run started. The platform
+// makes three requests with 10-second deadlines before fetch.sh can write one.
+const RUN_START_LIMIT_MS = 60_000
+
+// fetch.sh allows the primary and the fallback agent 15 minutes each
+// (NEWS_TIMEOUT). A run still unfinished after this was killed, or its final
+// status was never stored.
+const RUN_FINISH_LIMIT_MS = 40 * 60_000
+
 // Decide whether an in-flight "Generate report now" run has terminated, from
 // the run-status side file fetch.sh writes (reports/<date>.run.json). Keyed on
 // finished_at rather than the report file's mtime, because the overwrite guard
@@ -131,21 +142,28 @@ export function formatDate(dateStr) {
 // browser/container clock skew.
 //
 // Returns exactly one of:
-//   { kind: 'no-run-json' } — file absent (pre-upgrade fetch.sh, or a
-//        timezone-mismatched report date); the caller falls back to the
-//        legacy mtime / new-file completion heuristic.
+//   { kind: 'no-run-json' } — file absent (no run recorded yet, or a
+//        pre-upgrade fetch.sh); the caller falls back to the legacy mtime /
+//        new-file completion heuristic.
 //   { kind: 'running' }     — a run.json exists but has no fresh terminal yet.
+//   { kind: 'not-started' } — RUN_START_LIMIT_MS after the trigger there is
+//        still no record of a run beyond the one that had finished before it.
+//   { kind: 'lost' }        — RUN_FINISH_LIMIT_MS after the trigger the run is
+//        still recorded as in flight, longer than any run can take.
 //   { kind: 'done', status: 'ok' | 'error', message } — the run finished; the
 //        caller shows "Report ready." only for 'ok' and an honest error banner
 //        for 'error'.
-export function decideGenerateOutcome(runStatus, baseline = {}) {
-  if (!runStatus || typeof runStatus !== 'object') return { kind: 'no-run-json' }
+//
+// waitedMs is how long ago the trigger was accepted.
+export function decideGenerateOutcome(runStatus, baseline = {}, waitedMs = 0) {
+  const mayStillStart = waitedMs < RUN_START_LIMIT_MS
+  if (!runStatus || typeof runStatus !== 'object') return { kind: mayStillStart ? 'no-run-json' : 'not-started' }
   const finished = typeof runStatus.finished_at === 'string' && runStatus.finished_at
     ? runStatus.finished_at
     : null
-  if (!finished) return { kind: 'running' }
+  if (!finished) return { kind: waitedMs < RUN_FINISH_LIMIT_MS ? 'running' : 'lost' }
   const base = baseline.finishedAt == null ? null : String(baseline.finishedAt)
-  if (finished === base) return { kind: 'running' }
+  if (finished === base) return { kind: mayStillStart ? 'running' : 'not-started' }
   return {
     kind: 'done',
     status: runStatus.status === 'error' ? 'error' : 'ok',

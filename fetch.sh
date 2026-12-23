@@ -257,7 +257,7 @@ write_run_status "running"
 SYSTEM_FILE="$SCRIPT_DIR/system-prompt.md"
 if [ ! -r "$SYSTEM_FILE" ]; then
   log "ERROR: bundled system-prompt.md is missing or unreadable"
-  write_run_status "error" "bundled system-prompt.md is unavailable"
+  write_run_status "error" "Today's digest couldn't be generated because a News app file is missing. Update or reinstall News, then try again."
   emit_cron_summary "error" 0 0 "bundled system-prompt.md is unavailable"
   exit 1
 fi
@@ -269,7 +269,7 @@ TOPICS_CODE=$(curl -sS -o "$TOPICS_FILE" -w "%{http_code}" \
 
 if [ "$TOPICS_CODE" != "200" ]; then
   log "ERROR: failed to fetch topics.txt (HTTP $TOPICS_CODE)"
-  write_run_status "error" "failed to fetch topics.txt HTTP $TOPICS_CODE"
+  write_run_status "error" "Today's digest couldn't be generated because News couldn't read your topics. Check them in Settings, then try again."
   emit_cron_summary "error" 0 0 "failed to fetch topics.txt HTTP $TOPICS_CODE"
   exit 1
 fi
@@ -534,7 +534,7 @@ JOB_CONTEXT_CODE=$(curl -sS -o "$JOB_CONTEXT_FILE" -w "%{http_code}" \
   "$API_BASE_URL/api/apps/$APP_ID/job-context") || JOB_CONTEXT_CODE=000
 if [ "$JOB_CONTEXT_CODE" != "200" ]; then
   log "ERROR: failed to read supervised job context (HTTP $JOB_CONTEXT_CODE)"
-  write_run_status "error" "job context unavailable HTTP $JOB_CONTEXT_CODE"
+  write_run_status "error" "Today's digest couldn't be generated because News couldn't read its agent settings. Try again in a moment."
   emit_cron_summary "error" 0 0 "job context unavailable HTTP $JOB_CONTEXT_CODE"
   exit 1
 fi

@@ -202,8 +202,12 @@ export async function putText(url, token, text, appId) {
 // network failure so the caller can fall back to its cached snapshot or show
 // an explicit online error; {ok:true, entries:[]} means "listed fine, no
 // reports yet".
+//
+// runDate is the date of the most recently written run record, or ''. fetch.sh
+// dates records in the schedule's timezone, so the browser can't derive it.
 export async function loadReportEntries(appId, token) {
   const out = []
+  let latestRun = null
   let cursor = null
   try {
     for (let guard = 0; guard < 50; guard++) {
@@ -225,6 +229,8 @@ export async function loadReportEntries(appId, token) {
             file: e.name,
             mtime: e.modified_at || '',
           })
+        } else if (e.type === 'file' && /^\d{4}-\d{2}-\d{2}\.run\.json$/.test(e.name)) {
+          if (!latestRun || e.modified_at > latestRun.modified_at) latestRun = e
         }
       }
       cursor = data.next_cursor
@@ -243,6 +249,7 @@ export async function loadReportEntries(appId, token) {
   return {
     ok: true,
     entries: [...byDate.values()].sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0)),
+    runDate: latestRun ? latestRun.name.slice(0, 10) : '',
   }
 }
 
@@ -278,10 +285,9 @@ export async function loadReportBody(appId, token, entryOrDate) {
 // (reports/<date>.run.json: {started_at, finished_at, status, message}). Used
 // only by the manual-generate poll to detect completion honestly — see
 // decideGenerateOutcome. Returns the parsed object, or null when the file is
-// absent (pre-upgrade fetch.sh, or a timezone-mismatched date) or unparseable,
-// so the caller falls back to the legacy mtime heuristic. Goes straight to
-// fetch (bypassing the offline runtime): this is a liveness probe for an
-// active generation, where a cached/offline value would be misleading.
+// absent, unreadable or unparseable. Goes straight to fetch (bypassing the
+// offline runtime): this is a liveness probe for an active generation, where a
+// cached/offline value would be misleading.
 export async function loadRunStatus(appId, token, date) {
   try {
     const r = await fetch(`/api/storage/apps/${appId}/reports/${date}.run.json`, {

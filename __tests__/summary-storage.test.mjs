@@ -72,12 +72,13 @@ test('the summary keeps the newest 500 lines, including the new entry', () => {
   assert.deepEqual(names.slice(-2), ['499', 'cron_summary'])
 })
 
-test('every exit publishes the run status before the summary write can retry', () => {
-  // The Reports poll trusts run.json, so a slow summary must not delay it.
+test('every exit publishes the run status before it notifies or writes the summary', () => {
+  // The Reports poll trusts run.json, so neither may delay it.
   const calls = script.split('\n')
-    .map(line => line.trim().match(/^(write_run_status "(?:ok|error)"|emit_cron_summary "|exit )/)?.[1].split(' ')[0])
+    .map(line => line.trim().match(/^(write_run_status "(?:ok|error)"|send_notification "|emit_cron_summary "|exit )/)?.[1].split(' ')[0])
     .filter(Boolean)
-  const summaries = calls.flatMap((call, i) => call === 'emit_cron_summary' ? [calls.slice(i - 1, i + 2)] : [])
-  assert.equal(summaries.length, 5)
-  for (const order of summaries) assert.deepEqual(order, ['write_run_status', 'emit_cron_summary', 'exit'])
+  const exits = calls.join(' ').split(' exit').map(path => path.trim()).filter(path => path.includes('emit_cron_summary'))
+  const early = 'write_run_status emit_cron_summary'
+  const notified = 'write_run_status send_notification emit_cron_summary'
+  assert.deepEqual(exits, [early, early, early, notified, notified])
 })
