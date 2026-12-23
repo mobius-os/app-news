@@ -798,9 +798,10 @@ existing_ready_report() {
 
 # A pre-HTML digest is stored at reports/<date>.json, and the reader prefers a
 # same-date .html file, so diagnostics written beside it would hide it. Only the
-# old job's own diagnostic report may be superseded.
+# old job's own diagnostic reports, matched whole, may be superseded. JSON the
+# reader can't open is neither a digest nor diagnostics, so its state is unknown.
 existing_legacy_report() {
-  local legacy="$WORK_DIR/existing-legacy-report.json" code
+  local legacy="$WORK_DIR/existing-legacy-report.json" code kind
   code=$(curl -sS -o "$legacy" -w "%{http_code}" \
     -X GET "$LEGACY_REPORT_URL" \
     -H "Authorization: Bearer $AUTH_TOKEN") || return 2
@@ -809,14 +810,58 @@ existing_legacy_report() {
     200) ;;
     *) return 2 ;;
   esac
-  python3 - "$legacy" <<'PY' 2>>"$LOG_FILE" && return 1
+  kind=$(python3 - "$legacy" <<'PY' 2>>"$LOG_FILE"
 import json
 import sys
+
+DIAGNOSTICS = {
+    "Today's digest could not be generated — the news curator returned no "
+    "parseable output. Check /data/cron-logs/news.log for details.",
+    "Today's digest could not be generated. The news curator did not return a "
+    "usable report — check /data/cron-logs/news.log for details. The next "
+    "scheduled run will try again.",
+    "Today's digest could not be generated. Expand for what went wrong — the "
+    "next scheduled run will retry automatically.",
+}
 with open(sys.argv[1], encoding="utf-8") as f:
-    summary = json.load(f).get("summary")
-sys.exit(0 if str(summary).startswith("Today's digest could not be generated") else 1)
+    summary = json.load(f)["summary"].strip()
+if not summary:
+    sys.exit("legacy report has no summary")
+print("diagnostics" if summary in DIAGNOSTICS else "digest")
 PY
-  return 0
+) || return 2
+  [ "$kind" = "digest" ]
+}
+
+# A rejected write (4xx) stored nothing. After any other failure, such as a lost
+# reply, the server may still have stored it.
+write_outcome() {
+  case "$1" in
+    200|201|204) echo "saved" ;;
+    none|4??) echo "unsaved" ;;
+    *) echo "unknown" ;;
+  esac
+}
+
+# Publish the run status before calling this: the request waits for push
+# delivery, and the app shows "Generating…" until the status lands. The platform
+# stores the notification before delivering it, so the deadline ends only this
+# job's wait, during which no new run can start.
+send_notification() {
+  local title="$1" body="$2" action="$3"
+  curl -sS --max-time 10 -X POST "$API_BASE_URL/api/notifications/send" \
+    -H "Authorization: Bearer $AUTH_TOKEN" \
+    -H "Content-Type: application/json" \
+    -d "{
+      \"title\": \"$title\",
+      \"body\": \"$body\",
+      \"source_type\": \"app\",
+      \"source_id\": \"$APP_ID\",
+      \"target\": \"/shell/?app=$APP_ID\",
+      \"actions\": [
+        {\"action\": \"open_app\", \"title\": \"$action\", \"target\": \"/shell/?app=$APP_ID\"}
+      ]
+    }" >> "$LOG_FILE" 2>&1
 }
 
 run_agent_cli() {
@@ -1234,22 +1279,10 @@ if [ "$EXTRACT_RC" -eq 0 ] && [ -s "$EXTRACTED_FILE" ]; then
   if [ "$PUT_CODE" = "200" ] || [ "$PUT_CODE" = "201" ] || [ "$PUT_CODE" = "204" ]; then
     log "Digest saved (PUT $TODAY.html: $PUT_CODE)"
     write_report_meta "ready"
-    curl -sS -X POST "$API_BASE_URL/api/notifications/send" \
-      -H "Authorization: Bearer $AUTH_TOKEN" \
-      -H "Content-Type: application/json" \
-      -d "{
-        \"title\": \"News digest ready\",
-        \"body\": \"Your daily news digest for $TODAY is ready.\",
-        \"source_type\": \"app\",
-        \"source_id\": \"$APP_ID\",
-        \"target\": \"/shell/?app=$APP_ID\",
-        \"actions\": [
-          {\"action\": \"open_app\", \"title\": \"Read\", \"target\": \"/shell/?app=$APP_ID\"}
-        ]
-      }" >> "$LOG_FILE" 2>&1
+    write_run_status "ok" "digest saved"
+    send_notification "News digest ready" "Your daily news digest for $TODAY is ready." "Read"
     log "Done."
     emit_cron_summary "ok" 0 1 "digest saved"
-    write_run_status "ok" "digest saved"
     exit 0
   fi
   log "ERROR: failed to save extracted report (HTTP $PUT_CODE)"
@@ -1336,56 +1369,51 @@ PY
 # 7. PUT the error report only if this is a first-run failure or the existing
 #    same-day report is already an error. A failed same-day rerun must not
 #    replace a good ready digest.
-# 8. Notify on every outcome, and point to details only when diagnostics were
-#    saved: a scheduled run has no other way to tell the owner it failed.
+# 8. Notify on every outcome, claiming only what storage confirmed: a scheduled
+#    run has no other way to tell the owner it failed. The app's error banner
+#    shows the same text.
+DIGEST_WRITE=$(write_outcome "${PUT_CODE:-none}")
+DIAGNOSTICS_WRITE=unsaved
 existing_ready_report
 REPORT_STATE=$?
-PUT_CODE=none
 if [ "$REPORT_STATE" -eq 1 ]; then
   PUT_CODE=$(curl -sS -o /dev/null -w "%{http_code}" \
     -X PUT "$REPORT_URL" -H "$REPORT_CONDITION" \
     -H "Authorization: Bearer $AUTH_TOKEN" \
     -H "Content-Type: text/html; charset=utf-8" \
     --data-binary @"$ERROR_FILE") || PUT_CODE=000
-elif [ "$REPORT_STATE" -ne 0 ]; then
-  log "WARN: could not verify the saved digest; skipping diagnostics"
+  DIAGNOSTICS_WRITE=$(write_outcome "$PUT_CODE")
+  log "Error report $DIAGNOSTICS_WRITE (HTTP $PUT_CODE)"
 fi
 
-NOTIFY_ACTION="Details"
-if [ "$REPORT_STATE" -eq 0 ]; then
-  log "Existing ready digest for $TODAY preserved; not overwriting with error report."
-  SUMMARY="digest generation failed"
-  NOTIFY_BODY="Today's rerun for $TODAY failed; your existing digest was left in place."
-elif [ "$PUT_CODE" = "200" ] || [ "$PUT_CODE" = "201" ] || [ "$PUT_CODE" = "204" ]; then
-  log "Error report saved (HTTP $PUT_CODE)"
+NOTIFY_TITLE="News digest unavailable"
+NOTIFY_ACTION="Open"
+SUMMARY="digest generation failed"
+if [ "$DIAGNOSTICS_WRITE" = "saved" ]; then
   write_report_meta "error"
-  SUMMARY="digest generation failed"
   NOTIFY_BODY="Today's digest for $TODAY couldn't be generated — open for details."
-else
-  [ "$PUT_CODE" = "none" ] || log "ERROR: failed to save error report (HTTP $PUT_CODE)"
+  NOTIFY_ACTION="Details"
+elif [ "$DIGEST_WRITE" = "unknown" ]; then
+  SUMMARY="digest save unconfirmed"
+  NOTIFY_TITLE="News digest not confirmed"
+  NOTIFY_BODY="A digest for $TODAY was generated, but News couldn't confirm it was saved. Check today's report."
+elif [ "$DIAGNOSTICS_WRITE" = "unknown" ]; then
+  SUMMARY="digest generation failed; diagnostics unconfirmed"
+  NOTIFY_BODY="Today's digest for $TODAY couldn't be generated, and News couldn't confirm the details were saved. Check today's report."
+elif [ "$REPORT_STATE" -eq 0 ]; then
+  log "Existing ready digest for $TODAY preserved; not overwriting with error report."
+  NOTIFY_BODY="Today's rerun for $TODAY failed; your existing digest was left in place."
+elif [ "$REPORT_STATE" -eq 1 ]; then
   SUMMARY="digest generation failed; diagnostics not saved"
   NOTIFY_BODY="Today's digest for $TODAY couldn't be generated, and no details were saved. Any saved report was left unchanged."
-  NOTIFY_ACTION="Open"
+else
+  log "WARN: could not verify the saved digest; skipped diagnostics"
+  SUMMARY="digest generation failed; diagnostics not saved"
+  NOTIFY_BODY="Today's digest for $TODAY couldn't be generated. News couldn't check for an existing report, so it saved no details."
 fi
 
-curl -sS -X POST "$API_BASE_URL/api/notifications/send" \
-  -H "Authorization: Bearer $AUTH_TOKEN" \
-  -H "Content-Type: application/json" \
-  -d "{
-    \"title\": \"News digest unavailable\",
-    \"body\": \"$NOTIFY_BODY\",
-    \"source_type\": \"app\",
-    \"source_id\": \"$APP_ID\",
-    \"target\": \"/shell/?app=$APP_ID\",
-    \"actions\": [
-      {\"action\": \"open_app\", \"title\": \"$NOTIFY_ACTION\", \"target\": \"/shell/?app=$APP_ID\"}
-    ]
-  }" >> "$LOG_FILE" 2>&1
-
+write_run_status "error" "$NOTIFY_BODY"
+send_notification "$NOTIFY_TITLE" "$NOTIFY_BODY" "$NOTIFY_ACTION"
 log "Done."
 emit_cron_summary "error" "$CLI_EXIT" 0 "$SUMMARY"
-# Terminal for every failure outcome above. NOTIFY_BODY already carries the
-# honest, case-specific message, so the poll's error banner reads the same as
-# the push.
-write_run_status "error" "$NOTIFY_BODY"
 exit 1
