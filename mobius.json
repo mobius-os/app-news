@@ -121,7 +121,11 @@
       "research",
       "articles",
       "curator",
-      "scheduled"
+      "scheduled",
+      "personal",
+      "listening",
+      "interests",
+      "sources"
     ],
     "setup": {
       "required": true,
