@@ -854,10 +854,10 @@ export function SettingsTab({
   return (
     <div className="nw-settings-wrap">
       <div className="nw-settings-section">
-        {/* Label: "Editorial brief" rather than the old "What to search
+        {/* Label: "Editorial prompt" rather than the old "What to search
             for". The textarea now carries most of the editorial intent
             (topics, sources, voice, framing), while system-prompt.md is
-            kept as a thin technical schema. "Editorial brief" sets the
+            kept as a thin technical schema. "Editorial prompt" sets the
             expectation that this is prose, not a keyword list. */}
         <h2 className="nw-label"><label htmlFor="nw-editorial-brief">Editorial prompt</label></h2>
         {/* Fixed, non-editable helper: this is the "make it yours" framing
@@ -891,13 +891,13 @@ export function SettingsTab({
             className="nw-btn"
             onClick={saveTopics}
             disabled={!topicsReady || (topicsStale && !online)}
-            title={topicsStale && !online ? 'Reconnect to load and save your brief' : undefined}
+            title={topicsStale && !online ? 'Reconnect to load and save your prompt' : undefined}
           >
             Save
           </button>
           <button className="nw-link-btn" onClick={resetTopics} disabled={!topicsReady}>Reset to default</button>
           {topicsStale && !online && (
-            <span className="nw-status-hint">Offline — showing your cached brief</span>
+            <span className="nw-status-hint">Offline — showing your cached prompt</span>
           )}
           {topicsToast && <span className="nw-toast">{topicsToast}</span>}
           {topicsError && <span className="nw-error-toast">{topicsError}</span>}
@@ -920,7 +920,7 @@ export function SettingsTab({
           <fieldset
             className="nw-schedule-mode"
             aria-label="Report generation"
-            disabled={!online || pauseBusy || scheduleToast === 'Saving…'}
+            disabled={!online || scheduleToast === 'Saving…'}
             aria-busy={pauseBusy}
           >
             <label>

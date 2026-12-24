@@ -91,15 +91,15 @@ export const CSS = `
 /* Plain text tabs filling the header's height; the selected one is underlined
    in the text colour on the header's hairline. Weight never changes, so
    switching moves nothing. */
-.nw-tabs { display: flex; align-self: stretch; gap: 22px; }
+.nw-tabs { display: flex; align-self: stretch; gap: 6px; margin-right: -8px; }
 .nw-tab {
-  position: relative; min-height: 48px; padding: 0; border: none;
+  position: relative; min-height: 48px; padding: 0 8px; border: none;
   background: transparent; color: var(--muted); font-family: var(--font);
   font-size: 14px; font-weight: 600; cursor: pointer;
   transition: color 0.15s; touch-action: manipulation; user-select: none;
 }
 .nw-tab::after {
-  content: ''; position: absolute; left: 0; right: 0; bottom: 0; z-index: 1;
+  content: ''; position: absolute; left: 8px; right: 8px; bottom: 0; z-index: 1;
   height: 2px; border-radius: 2px 2px 0 0;
 }
 .nw-tab.is-active { color: var(--text); }
@@ -557,7 +557,7 @@ export const CSS = `
   color: var(--muted); cursor: pointer; font-size: 13px;
 }
 .nw-schedule-mode label:has(input:checked) { background: var(--sel-fill, var(--surface-2)); color: var(--text); font-weight: 650; }
-.nw-schedule-mode label:has(input:focus-visible) { outline: 2px solid var(--focus-edge, var(--accent)); outline-offset: -2px; }
+.nw-schedule-mode label:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: -2px; }
 .nw-schedule-mode input { position: absolute; inline-size: 1px; block-size: 1px; opacity: 0; }
 .nw-schedule-mode:disabled label { color: var(--muted); cursor: default; }
 .nw-schedule-time {

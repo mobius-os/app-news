@@ -123,7 +123,7 @@ export default function App({ appId, token }) {
       // (at worst a stale displayed time). Don't alarm over a schedule that saved.
       if (rec.path === 'schedule.json') return
       // rec.path is the storage path; show a human label for the known files.
-      const label = rec.path === 'topics.txt' ? 'editorial brief'
+      const label = rec.path === 'topics.txt' ? 'editorial prompt'
         : rec.path === 'preferences.json' ? 'digest preferences'
         : rec.path === 'agent.json' ? 'agent settings'
         : rec.path?.startsWith?.('question-answers/') ? 'your answers'
