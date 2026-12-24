@@ -58,10 +58,13 @@ export const CSS = `
 }
 .nw-header {
   /* Top-pinned header: clear the notch / status bar on a full-bleed phone. */
-  padding: max(18px, env(safe-area-inset-top)) 20px 12px;
-  display: flex; align-items: center;
+  padding: max(12px, env(safe-area-inset-top)) 20px 0;
+  position: relative; display: flex; align-items: center;
   justify-content: space-between; flex-shrink: 0; gap: 12px;
   width: 100%; max-width: 760px; margin-inline: auto;
+}
+.nw-header::after {
+  content: ''; position: absolute; left: 20px; right: 20px; bottom: 0;
   border-bottom: 1px solid var(--border);
 }
 /* Brand row: glossy app icon + the one app-name text label in the catalog.
@@ -85,69 +88,48 @@ export const CSS = `
   color: var(--text); letter-spacing: 0; user-select: none;
 }
 
-/* mobius-ui:Segmented v1 — keep in sync; library candidate. News uses the
-   is-accent modifier (accent-fill active) and holds its own exact values;
-   diverge below the marker only. */
-.nw-tabs {
-  display: flex; gap: 2px; height: 44px;
-  background: var(--surface); border: 0; border-radius: 8px;
-  box-shadow: inset 0 0 0 1px var(--border);
-}
+/* Plain text tabs filling the header's height; the selected one is underlined
+   in the text colour on the header's hairline. Weight never changes, so
+   switching moves nothing. */
+.nw-tabs { display: flex; align-self: stretch; gap: 6px; margin-right: -8px; }
 .nw-tab {
-  box-sizing: border-box; min-height: 44px; padding: 6px 14px; border: none; border-radius: 6px;
+  position: relative; min-height: 48px; padding: 0 8px; border: none;
   background: transparent; color: var(--muted); font-family: var(--font);
-  font-size: 13px; font-weight: 500; cursor: pointer;
-  transition: background 0.15s, color 0.15s, opacity 0.15s;
-  touch-action: manipulation; user-select: none;
+  font-size: 14px; font-weight: 600; cursor: pointer;
+  transition: color 0.15s; touch-action: manipulation; user-select: none;
 }
-.nw-tab.is-active { background: var(--accent-hover, var(--accent)); color: var(--accent-fg); }
+.nw-tab::after {
+  content: ''; position: absolute; left: 8px; right: 8px; bottom: 0; z-index: 1;
+  height: 2px; border-radius: 2px 2px 0 0;
+}
+.nw-tab.is-active { color: var(--text); }
+.nw-tab.is-active::after { background: var(--text); }
+.nw-tab:focus-visible { outline-offset: -4px; border-radius: 8px; }
 @media (hover: hover) {
-  .nw-tab:not(.is-active):hover { color: var(--text); }
+  .nw-tab:hover { color: var(--text); }
 }
-@media (prefers-reduced-motion: no-preference) {
-  .nw-tab:active { opacity: 0.75; }
-}
-/* /mobius-ui:Segmented */
 
-/* Reports — top control row */
+/* Reports — the list leads; generation is a separate action. */
 .nw-top-row {
-  display: flex; align-items: center; gap: 10px;
-  margin-bottom: 14px; flex-wrap: wrap;
+  display: flex; align-items: center; justify-content: space-between;
+  column-gap: 12px; row-gap: 6px; flex-wrap: wrap;
+  margin-bottom: 4px; padding: 2px 0 12px;
 }
-/* Generate-report button — accent fill, surface/muted while busy (disabled). */
-.nw-generate-btn {
-  padding: 10px 18px; border-radius: 8px;
-  border: 1px solid var(--border);
-  background: var(--accent-hover, var(--accent)); color: var(--accent-fg);
-  cursor: pointer; font-size: 14px; font-weight: 600; white-space: nowrap;
-  min-height: 48px;
-  touch-action: manipulation; user-select: none;
+.nw-feed-heading {
+  margin: 0; color: var(--text); font-size: 19px; font-weight: 680;
+  letter-spacing: -0.02em;
 }
-/* On a wide canvas this is the report feed's primary action, not a compact
-   utility control. Give it a steady visual footprint without making the
-   narrow/mobile layout consume the whole row. */
-@media (min-width: 640px) {
-  .nw-generate-btn { min-width: 190px; }
-}
-.nw-generate-btn:disabled {
-  background: var(--surface); color: var(--muted); cursor: default; pointer-events: none;
-}
-@media (hover: hover) {
-  .nw-generate-btn:not(:disabled):hover { filter: brightness(0.94); }
-}
-@media (prefers-reduced-motion: no-preference) {
-  .nw-generate-btn:not(:disabled):active { opacity: 0.82; transform: scale(0.97); }
-}
+.nw-feed-status { flex: 0 0 100%; }
 .nw-status-hint { font-size: 12px; color: var(--muted); }
 
 /* Inline offline banner. Sits at the top of the Reports tab when
-   navigator.onLine is false. Subtle accent-tinted strip — loud enough
+   navigator.onLine is false. Quiet neutral strip — loud enough
    to be noticed, quiet enough not to dominate the report itself. We
    deliberately keep the rest of the UI rendered (cached reports remain
    visible) rather than swapping to a full-screen disconnect splash. */
 .nw-offline-banner {
   margin: 0 0 12px; padding: 8px 12px; border-radius: 8px;
-  background: var(--accent-dim, rgba(99,102,241,0.12));
+  background: var(--surface);
   border: 1px solid var(--border); color: var(--text);
   font-size: 12.5px; line-height: 1.45;
 }
@@ -161,25 +143,18 @@ export const CSS = `
 }
 .nw-report-container.is-reader { padding: 20px; }
 
-/* "Today at a glance" tl;dr strip — accent-tinted, the report's lede. */
+/* Legacy reports use the same quiet reading surfaces as HTML digests. */
 .nw-glance {
-  font-size: 14px; line-height: 1.6; color: var(--text);
-  margin: 14px 0 16px; padding: 12px 14px;
-  background: var(--accent-dim); border-radius: 8px;
-  border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--border));
+  font-size: 16px; line-height: 1.65; color: var(--text);
+  margin: 8px 0 22px; padding: 14px 16px;
+  background: var(--surface); border-radius: 10px;
+  border: 1px solid var(--border);
 }
 .nw-section-title {
-  display: inline-block;
-  font-size: 15px; font-weight: 700; color: var(--text);
-  margin: 18px 0 10px; padding-bottom: 5px;
-  border-bottom: 2px solid var(--accent);
+  font-size: 16px; font-weight: 680; color: var(--text);
+  margin: 22px 0 8px;
 }
-.nw-article {
-  margin-bottom: 10px; padding: 10px 12px;
-  border: 1px solid var(--border-light, var(--border));
-  border-radius: 8px;
-  background: color-mix(in srgb, var(--surface) 55%, transparent);
-}
+.nw-article { padding: 12px 0; border-top: 1px solid var(--border); }
 .nw-headline { font-size: 14px; font-weight: 600; line-height: 1.4; margin: 0 0 4px; }
 .nw-article-summary { font-size: 13px; line-height: 1.55; color: var(--muted); margin: 0; }
 
@@ -216,8 +191,8 @@ export const CSS = `
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  min-height: 44px; padding: 7px 12px; border-radius: 9px;
-  border: 1px solid var(--border); background: var(--bg);
+  min-height: 44px; padding: 7px 10px; border-radius: 8px;
+  border: 1px solid transparent; background: transparent;
   color: var(--text); font-size: 13px; font-weight: 650;
   cursor: pointer; font-family: var(--font);
   touch-action: manipulation; user-select: none;
@@ -226,7 +201,7 @@ export const CSS = `
   .nw-reader-back:active { opacity: 0.75; }
 }
 .nw-reader-title {
-  flex: 1; min-width: 0; font-size: 14px; font-weight: 750;
+  flex: 1; min-width: 0; font-size: 13px; font-weight: 650; color: var(--muted);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   user-select: none;
 }
@@ -296,12 +271,12 @@ export const CSS = `
 }
 .nw-confirm-dialog {
   width: min(100%, 430px); padding: 20px;
-  border: 1px solid color-mix(in srgb, var(--border) 82%, var(--accent));
+  border: 1px solid var(--border);
   border-radius: 18px; background: var(--surface);
   box-shadow: 0 20px 56px rgba(0, 0, 0, 0.38);
 }
 .nw-confirm-eyebrow {
-  margin: 0 0 6px; color: var(--accent); font-size: 11px;
+  margin: 0 0 6px; color: var(--text); font-size: 11px;
   font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase;
 }
 .nw-confirm-dialog h2 { margin: 0; font-size: 20px; letter-spacing: -0.025em; }
@@ -318,8 +293,8 @@ export const CSS = `
 /* On-demand speech sits between the reader chrome and the scrollable article.
    It remains a compact row on phones and never competes with the chat control. */
 .nw-listen-player {
-  position: relative; flex: 0 0 auto; display: flex; align-items: center;
-  min-height: 62px; gap: 10px; padding: 7px 14px;
+  position: relative; flex: 0 0 auto; display: flex; align-items: center; flex-wrap: wrap;
+  min-height: 60px; gap: 4px 8px; padding: 6px 14px;
   background: var(--bg); box-sizing: border-box;
   width: min(100%, 760px); margin-inline: auto;
 }
@@ -328,20 +303,20 @@ export const CSS = `
   height: 1px; background: var(--border);
 }
 .nw-listen-main {
-  min-width: 0; flex: 1; align-self: stretch; display: flex; align-items: center; gap: 10px;
+  min-width: 0; min-height: 44px; flex: 1; align-self: stretch; display: flex; align-items: center; gap: 10px;
   padding: 4px 0; border: 0; background: transparent; color: var(--text);
   font-family: var(--font); text-align: left; cursor: pointer;
 }
 .nw-listen-main:disabled { cursor: wait; }
 .nw-listen-icon {
   flex: 0 0 34px; width: 34px; height: 34px; display: grid; place-items: center;
-  border-radius: 50%; background: var(--accent); color: var(--accent-fg);
+  border-radius: 50%; background: var(--btn-fill, var(--surface-2)); color: var(--text);
   font-size: 12px; font-weight: 800; letter-spacing: -1px;
 }
 .nw-listen-icon svg { width: 16px; height: 16px; }
 .nw-listen-copy { display: block; min-width: 0; flex: 1; }
-.nw-listen-main strong { display: block; font-size: 12.5px; line-height: 1.3; }
-.nw-listen-main small { display: block; margin-top: 2px; color: var(--muted); font-size: 10.5px; line-height: 1.3; }
+.nw-listen-main strong { display: block; font-size: 13px; line-height: 1.3; }
+.nw-listen-main small { display: block; margin-top: 2px; color: var(--muted); font-size: 12px; line-height: 1.4; }
 .nw-listen-track {
   position: relative; display: block; width: 100%; height: 3px; margin-top: 6px;
   overflow: hidden; border-radius: 999px; background: var(--border);
@@ -354,7 +329,7 @@ export const CSS = `
 .nw-listen-track.is-building span {
   width: 38% !important;
   transform: none;
-  background: linear-gradient(90deg, transparent, var(--accent), transparent);
+  background: var(--accent);
   animation: nw-listen-load 1.25s ease-in-out infinite;
 }
 @keyframes nw-listen-load {
@@ -380,49 +355,55 @@ export const CSS = `
   .nw-listen-speed:hover { background: var(--surface-2); }
 }
 .nw-listen-error {
-  position: absolute; inset-inline: 58px 14px; bottom: 2px;
-  color: var(--danger, #ef4444); font-size: 10px;
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  flex-basis: 100%; padding: 2px 0 5px 44px;
+  color: var(--danger-text, var(--danger)); font-size: 12px; line-height: 1.4;
 }
 @media (prefers-reduced-motion: reduce) {
   .nw-listen-track.is-building span { animation: none; transform: none; }
 }
 
-/* Report feed list. */
-.nw-feed-list { max-width: 760px; margin: 0 auto; display: flex; flex-direction: column; gap: 8px; }
+/* Report feed list: text first, one shared divider between adjacent rows. */
+.nw-feed-list { max-width: 760px; margin: 0 auto; border-top: 1px solid var(--border); }
 .nw-feed-item {
-  width: 100%; min-height: 44px; text-align: left; padding: 13px 15px;
-  border-radius: 10px; border: 1px solid var(--border);
-  background: var(--surface); color: var(--text);
-  cursor: pointer; font-family: var(--font);
-  touch-action: manipulation;
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px;
+  width: 100%; min-height: 54px; text-align: left; padding: 14px 3px 14px 0;
+  border: 0; border-bottom: 1px solid var(--border);
+  background: transparent; color: var(--text);
+  cursor: pointer; font-family: var(--font); touch-action: manipulation;
 }
+.nw-feed-item:focus-visible { outline-offset: -2px; }
 @media (hover: hover) {
-  .nw-feed-item:hover { border-color: var(--accent); }
+  .nw-feed-item:hover { background: var(--hover-wash, var(--surface)); }
 }
-.nw-feed-item[aria-busy="true"] { border-color: var(--accent); }
+.nw-feed-item[aria-busy="true"] { background: var(--sel-fill, var(--surface-2)); }
 @media (prefers-reduced-motion: no-preference) {
-  .nw-feed-item { transition: border-color 0.15s, transform 0.1s, opacity 0.1s; }
-  .nw-feed-item:active,
-  .nw-feed-item[aria-busy="true"] { opacity: 0.85; transform: translateY(1px); }
+  .nw-feed-item { transition: background 0.15s, opacity 0.1s; }
+  .nw-feed-item:active { opacity: 0.78; }
 }
-.nw-feed-date { font-size: 14px; font-weight: 750; color: var(--accent); margin-bottom: 5px; user-select: none; }
-.nw-feed-summary { font-size: 13px; line-height: 1.45; color: var(--muted); }
+.nw-feed-copy { display: grid; min-width: 0; gap: 4px; }
+.nw-feed-headline { font-size: 17px; font-weight: 660; line-height: 1.3; letter-spacing: -0.012em; }
+.nw-feed-date { font-size: 14px; font-weight: 650; line-height: 1.4; }
+.nw-feed-headline + .nw-feed-date { font-size: 12px; font-weight: 500; color: var(--muted); }
+.nw-feed-summary {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
+  font-size: 13px; line-height: 1.5; color: var(--muted);
+}
+.nw-feed-chevron { color: var(--muted); }
 
-/* The chat icon in the reader bar — sits to the right of the digest title. */
-/* Subdued when CLOSED (reads as an affordance, not an active state); accent-
-   tinted only when OPEN, matching app-latex / app-webstudio / app-reflection. */
+/* Reader toolbar keeps Back and Chat on the same neutral footing. */
 .nw-chat-toggle {
   display: inline-flex; align-items: center; justify-content: center;
-  min-width: 44px; min-height: 44px; border-radius: 10px;
-  border: 1px solid var(--border); background: var(--bg);
+  min-width: 44px; min-height: 44px; border-radius: 8px;
+  border: 1px solid transparent; background: transparent;
   color: var(--text); cursor: pointer; flex-shrink: 0;
   font-family: var(--font); touch-action: manipulation; user-select: none;
 }
 .nw-chat-toggle[aria-pressed="true"] {
-  background: color-mix(in srgb, var(--accent) 18%, var(--surface));
-  border-color: color-mix(in srgb, var(--accent) 40%, var(--border));
-  color: var(--accent);
+  background: var(--sel-fill, var(--surface-2));
+  border-color: var(--border);
+}
+@media (hover: hover) {
+  .nw-reader-back:hover, .nw-chat-toggle:hover { background: var(--hover-wash, var(--surface)); }
 }
 @media (prefers-reduced-motion: no-preference) {
   .nw-chat-toggle:active { opacity: 0.8; transform: scale(0.97); }
@@ -522,7 +503,7 @@ export const CSS = `
 }
 .nw-chat-divider:hover,
 .nw-chat-divider:focus-visible {
-  background: color-mix(in srgb, var(--accent) 12%, var(--surface));
+  background: var(--hover-wash, color-mix(in srgb, var(--text) 6%, transparent));
 }
 .nw-chat-divider:focus-visible { outline-offset: -2px; }
 .nw-chat-divider-bar {
@@ -541,8 +522,8 @@ export const CSS = `
 .nw-empty__mark {
   width: 34px; height: 34px; margin: 0 auto 12px; border-radius: 10px;
   display: flex; align-items: center; justify-content: center;
-  background: color-mix(in srgb, var(--accent) 14%, transparent);
-  color: var(--accent); font-size: 15px; font-weight: 800;
+  background: var(--surface-2, var(--surface));
+  color: var(--text); font-size: 15px; font-weight: 800;
 }
 .nw-empty__title {
   margin: 0 0 6px; color: var(--text);
@@ -556,16 +537,37 @@ export const CSS = `
 
 /* Settings */
 .nw-settings-wrap {
-  width: min(100%, 980px); margin: 0 auto;
-  display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(280px, .85fr);
-  gap: 18px;
+  width: min(100%, 700px); margin: 0 auto;
 }
 .nw-settings-section {
-  min-width: 0; margin: 0; padding: 18px; align-self: start;
-  border: 1px solid var(--border); border-radius: 16px;
-  background: var(--surface);
+  min-width: 0; margin: 0; padding: 20px 0;
 }
-.nw-settings-section--editorial { grid-column: 1 / -1; }
+.nw-settings-section + .nw-settings-section { border-top: 1px solid var(--border); }
+.nw-settings-section:first-child { padding-top: 8px; }
+.nw-settings-section > .nw-label { font-size: 15px; }
+.nw-schedule-mode {
+  display: inline-flex; flex-wrap: wrap; gap: 2px;
+  border: 1px solid var(--border); border-radius: 10px;
+  background: var(--surface); padding: 2px;
+  margin: 4px 0 10px; min-inline-size: 0;
+}
+.nw-schedule-mode label {
+  position: relative; display: inline-flex; align-items: center;
+  min-height: 44px; padding: 0 13px; border-radius: 7px;
+  color: var(--muted); cursor: pointer; font-size: 13px;
+}
+/* The selected fill can equal the box's own surface, so an edge marks it. */
+.nw-schedule-mode label:has(input:checked) {
+  background: var(--sel-fill, var(--surface-2)); color: var(--text); font-weight: 650;
+  box-shadow: inset 0 0 0 1px var(--focus-edge, color-mix(in srgb, var(--text) 40%, var(--border)));
+}
+.nw-schedule-mode label:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: -2px; }
+.nw-schedule-mode input { position: absolute; inline-size: 1px; block-size: 1px; opacity: 0; }
+.nw-schedule-mode:disabled label { color: var(--muted); cursor: default; }
+.nw-schedule-time {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px;
+}
+.nw-schedule-time .nw-note { margin: 0; }
 .nw-label { font-size: 13px; font-weight: 600; margin: 0 0 4px; display: block; }
 .nw-note { font-size: 12px; color: var(--muted); margin: 0 0 10px; line-height: 1.5; }
 .nw-topics-textarea {
@@ -581,25 +583,44 @@ export const CSS = `
 }
 .nw-btn-row { display: flex; align-items: center; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
 .nw-btn-row.has-top { margin-top: 8px; }
+/* Text actions use the Q&A Submit / Not now roles. Icon, playback,
+   and choice controls keep their own geometry and semantics. */
 .nw-btn {
-  min-height: 44px; padding: 7px 16px; border: none; border-radius: 10px;
-  background: var(--accent-hover, var(--accent)); color: var(--accent-fg);
-  font-size: 13px; font-weight: 600; cursor: pointer;
-  touch-action: manipulation; user-select: none;
+  position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  width: fit-content; min-width: var(--card-action-min-width, 104px);
+  min-height: var(--card-action-height, 36px);
+  padding: 0 var(--card-action-pad, 16px);
+  border: 1px solid var(--btn-edge, color-mix(in srgb, var(--text) 12%, transparent));
+  border-radius: var(--card-action-radius, 9px);
+  background: var(--btn-fill, var(--surface-2)); color: var(--text);
+  font: 600 var(--card-action-font, 14px)/1.2 var(--font); white-space: nowrap;
+  cursor: pointer; touch-action: manipulation; user-select: none;
+  transition: background .15s, opacity .15s;
 }
-.nw-btn:disabled {
-  background: var(--surface); color: var(--muted); cursor: default; pointer-events: none;
+.nw-btn--quiet {
+  min-width: 0; padding-inline: 12px; border-color: transparent;
+  background: transparent; color: var(--muted); font-weight: 500;
 }
+.nw-btn:disabled { color: var(--muted); opacity: .6; cursor: default; }
 @media (hover: hover) {
-  .nw-btn:not(:disabled):hover { filter: brightness(0.94); }
+  .nw-btn:not(:disabled):hover { background: var(--btn-fill-hover, color-mix(in srgb, var(--text) 12%, var(--surface-2))); }
+  .nw-btn.nw-btn--quiet:not(:disabled):hover {
+    background: var(--hover-wash, color-mix(in srgb, var(--text) 6%, transparent));
+    color: var(--text);
+  }
 }
-@media (prefers-reduced-motion: no-preference) {
-  .nw-btn:not(:disabled):active { opacity: 0.82; transform: scale(0.97); }
+.nw-btn:not(:disabled):active { opacity: .8; }
+/* A 36px button keeps a 44px touch target without growing. */
+@media (any-pointer: coarse) {
+  .nw-btn::after, .nw-rq__submit::after { content: ''; position: absolute; inset: -5px 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .nw-btn { transition: none; }
 }
 .nw-link-btn {
   min-height: 44px; padding: 0 8px; border-radius: 8px;
   background: none; border: none;
-  color: var(--accent); font-size: 12px; cursor: pointer; text-decoration: underline;
+  color: var(--text); font-size: 12px; cursor: pointer; text-decoration: underline; text-underline-offset: 2px;
   touch-action: manipulation; user-select: none;
 }
 @media (prefers-reduced-motion: no-preference) {
@@ -625,38 +646,21 @@ export const CSS = `
   border: none; border-radius: 10px; background: transparent; cursor: pointer;
   color: var(--danger, #ef4444); font-size: 16px; line-height: 1;
 }
-/* Secondary button for "Run now" — surface fill so it
-   reads as a quieter action than the accent-filled primary buttons.
-   Busy reuses the disabled state (muted text, default cursor). */
-.nw-btn-secondary {
-  min-height: 44px; padding: 7px 14px; border-radius: 10px;
-  border: 1px solid var(--border);
-  background: var(--surface); color: var(--text);
-  font-size: 13px; font-weight: 600; cursor: pointer;
-  touch-action: manipulation; user-select: none;
-}
-.nw-btn-secondary:disabled { color: var(--muted); cursor: default; pointer-events: none; }
-@media (hover: hover) {
-  .nw-btn-secondary:not(:disabled):hover { border-color: var(--accent); }
-}
-@media (prefers-reduced-motion: no-preference) {
-  .nw-btn-secondary:not(:disabled):active { opacity: 0.8; transform: scale(0.97); }
-}
-
 /* Agent / Model section — compact picker. The backend already filters
    hidden model prefs, matching the chat picker list. */
 .nw-model-select {
-  width: 100%; min-height: 42px; padding: 9px 12px;
-  border: 1px solid var(--border); border-radius: 10px;
+  width: auto; max-width: 100%; height: var(--card-action-height, 36px); padding: 0 8px;
+  border: 1px solid var(--border); border-radius: var(--card-action-radius, 9px);
   background: var(--surface); color: var(--text);
-  font-size: 16px; font-family: var(--font); font-weight: 600;
+  font-size: 16px; font-family: var(--font); font-weight: 500;
 }
-.nw-time-input { width: 150px; }
+.nw-time24 { display: inline-flex; align-items: center; gap: 7px; font-variant-numeric: tabular-nums; }
+.nw-time24 .nw-model-select { width: 72px; }
 .nw-model-meta { margin-top: 8px; font-size: 12px; color: var(--muted); line-height: 1.5; }
 /* Raw model id is metadata — render it in the mono token, not Inter. */
 .nw-model-meta-id { font-family: var(--mono); }
 .nw-fallback-warning {
-  margin: 9px 0 0; color: var(--danger); font-size: 12px; line-height: 1.5;
+  margin: 9px 0 0; color: var(--danger-text, var(--danger)); font-size: 12px; line-height: 1.5;
 }
 .nw-effort {
   margin-top: 8px;
@@ -693,7 +697,7 @@ export const CSS = `
   cursor: default; opacity: 0.55; pointer-events: none;
 }
 @media (hover: hover) {
-  .nw-effort-stop:not(:disabled):not(.is-active):hover { border-color: var(--accent); }
+  .nw-effort-stop:not(:disabled):not(.is-active):hover { border-color: color-mix(in srgb, var(--text) 25%, var(--border)); }
 }
 @media (prefers-reduced-motion: no-preference) {
   .nw-effort-stop { transition: background 0.15s, border-color 0.15s, box-shadow 0.15s, transform 0.15s; }
@@ -759,6 +763,12 @@ export const CSS = `
 }
 .mobius-model-trigger__icon { width: 26px; height: 26px; border-radius: 7px; }
 .mobius-model-trigger__icon svg { width: 15px; height: 15px; }
+.mobius-model-default {
+  margin: 4px 0 0; padding: 4px 2px; border: 0; background: none; color: var(--muted);
+  font: inherit; font-size: 12px; text-decoration: underline; text-underline-offset: 2px; cursor: pointer;
+}
+.mobius-model-default:hover { color: var(--text); }
+.mobius-model-default:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
 .mobius-model-trigger__main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .mobius-model-trigger__name,
 .mobius-model-trigger__id { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -767,8 +777,8 @@ export const CSS = `
 .mobius-model-trigger__effort {
   flex-shrink: 0; font-size: 11px; font-weight: 500; line-height: 1;
   padding: 3px 7px; border-radius: 999px; color: var(--muted); white-space: nowrap;
-  background: color-mix(in srgb, var(--accent) 12%, var(--surface));
-  border: 1px solid color-mix(in srgb, var(--accent) 24%, var(--border));
+  background: var(--surface-2, var(--surface));
+  border: 1px solid transparent;
 }
 .mobius-model-trigger__effort-visual {
   position: relative; flex-shrink: 0; display: inline-flex; align-items: center;
@@ -803,7 +813,7 @@ export const CSS = `
 .mobius-model-sheet__title { font-size: 13px; font-weight: 500; color: var(--muted); }
 .mobius-model-sheet__close {
   min-width: 44px; min-height: 44px; margin: -8px -8px -8px 0; padding: 4px 6px;
-  border: none; background: none; color: var(--accent); font: inherit;
+  border: none; background: none; color: var(--text); font: inherit;
   font-size: 14px; font-weight: 500; cursor: pointer;
 }
 .mobius-model-sheet__body { min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; padding: 0 8px 16px; }
@@ -819,7 +829,7 @@ export const CSS = `
   border: none; border-radius: 9px; background: none; color: var(--text);
   font: inherit; text-align: left; cursor: pointer;
 }
-.mobius-model-sheet__row.is-selected { background: color-mix(in srgb, var(--accent) 10%, var(--surface)); }
+.mobius-model-sheet__row.is-selected { background: var(--sel-fill, var(--surface-2)); }
 .mobius-model-sheet__row:disabled { opacity: .45; cursor: not-allowed; }
 .mobius-model-sheet__row-icon { width: 30px; height: 30px; border-radius: 8px; }
 .mobius-model-sheet__row-icon svg { width: 16px; height: 16px; }
@@ -839,18 +849,13 @@ export const CSS = `
 .mobius-model-sheet__effort { margin: 2px 10px 8px 52px; }
 .mobius-model-sheet__empty { padding: 16px 10px; color: var(--muted); font-size: 13px; }
 @media (hover: hover) and (pointer: fine) {
-  .mobius-model-trigger:hover { border-color: var(--accent); }
-  .mobius-model-sheet__row:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 8%, var(--surface)); }
+  .mobius-model-trigger:hover { border-color: color-mix(in srgb, var(--text) 25%, var(--border)); }
+  .mobius-model-sheet__row:hover:not(:disabled):not(.is-selected) { background: var(--hover-wash, color-mix(in srgb, var(--text) 6%, transparent)); }
 }
 @media (min-width: 620px) {
   .mobius-model-sheet__backdrop { align-items: center; padding: 24px; }
   .mobius-model-sheet { border-radius: 16px; }
 }
-@media (max-width: 760px) {
-  .nw-settings-wrap { grid-template-columns: minmax(0, 1fr); }
-  .nw-settings-section--editorial { grid-column: auto; }
-}
-
 /* In-report question cards. The agent embeds these declaratively in the
    report HTML (a JSON carrier inside an inert <script>); the shell renders
    them natively here so the partner taps an answer that's saved for the
@@ -860,8 +865,8 @@ export const CSS = `
   margin: 18px 16px 22px;
   padding: 16px 16px 18px;
   border-radius: 14px;
-  border: 1px solid var(--accent);
-  background: var(--accent-dim);
+  border: 1px solid var(--border);
+  background: var(--surface);
 }
 .nw-rq__title { font-size: 15px; font-weight: 750; color: var(--text); margin: 0 0 4px; }
 .nw-rq__note { font-size: 12px; color: var(--muted); margin: 0 0 14px; line-height: 1.5; }
@@ -870,7 +875,7 @@ export const CSS = `
 }
 .nw-rq__header {
   font-size: 11px; font-weight: 600;
-  letter-spacing: 0; color: var(--accent); margin-bottom: 4px;
+  letter-spacing: 0; color: var(--text); margin-bottom: 4px;
 }
 .nw-rq__text { font-size: 14px; margin-bottom: 6px; color: var(--text); }
 .nw-rq__hint { font-size: 11px; color: var(--muted); margin-bottom: 8px; }
@@ -884,20 +889,25 @@ export const CSS = `
   font-family: var(--font); touch-action: manipulation; user-select: none;
 }
 @media (hover: hover) {
-  .nw-rq__opt:not(.nw-rq__opt--on):hover { border-color: var(--accent); }
+  .nw-rq__opt:not(.nw-rq__opt--on):hover { border-color: color-mix(in srgb, var(--text) 25%, var(--border)); }
 }
 @media (prefers-reduced-motion: no-preference) {
   .nw-rq__opt:active { opacity: 0.8; transform: scale(0.98); }
 }
-.nw-rq__opt--on { background: var(--accent-hover, var(--accent)); color: var(--accent-fg); border-color: var(--accent-hover, var(--accent)); }
+.nw-rq__opt--on { background: var(--sel-fill, var(--surface-2)); color: var(--text); border-color: color-mix(in srgb, var(--text) 40%, var(--border)); font-weight: 700; }
 .nw-rq__opt--dim { opacity: 0.4; border-color: transparent; }
 .nw-rq__opt:disabled { cursor: default; }
 .nw-rq__submit {
-  display: block; width: 100%; margin-top: 14px; min-height: 44px;
-  padding: 11px; border-radius: 10px; border: none;
-  background: var(--accent-hover, var(--accent)); color: var(--accent-fg);
-  font-size: 14px; font-weight: 700; cursor: pointer;
-  font-family: var(--font); touch-action: manipulation;
+  position: relative; display: block; width: fit-content; margin: 14px 0 0 auto;
+  min-width: var(--card-action-min-width, 104px); min-height: var(--card-action-height, 36px);
+  padding: 0 var(--card-action-pad, 16px); border-radius: var(--card-action-radius, 9px);
+  border: 1px solid var(--btn-edge, color-mix(in srgb, var(--text) 12%, transparent));
+  background: var(--btn-fill, var(--surface-2)); color: var(--text);
+  font: 600 var(--card-action-font, 14px)/1.2 var(--font); white-space: nowrap; cursor: pointer;
+  touch-action: manipulation;
+}
+@media (hover: hover) {
+  .nw-rq__submit:not(:disabled):hover { background: var(--btn-fill-hover, color-mix(in srgb, var(--surface-2) 88%, var(--text))); }
 }
 .nw-rq__submit:disabled { opacity: 0.4; cursor: default; }
 .nw-rq__error {
@@ -918,9 +928,7 @@ export const CSS = `
 .nw-setup-shell {
   flex: 1; min-height: 0; overflow: auto; scrollbar-width: none;
   padding: max(24px, env(safe-area-inset-top)) max(20px, calc((100vw - 760px) / 2)) max(28px, env(safe-area-inset-bottom));
-  background:
-    radial-gradient(circle at 88% 6%, color-mix(in srgb, var(--accent) 14%, transparent), transparent 28%),
-    var(--bg);
+  background: var(--bg);
 }
 .nw-setup-shell::-webkit-scrollbar { display: none; }
 .nw-setup-topline {
@@ -928,7 +936,7 @@ export const CSS = `
   margin: 0 auto 13px; max-width: 720px;
 }
 .nw-setup-brand {
-  color: var(--accent); font-size: 12px; font-weight: 800;
+  color: var(--text); font-size: 12px; font-weight: 800;
   letter-spacing: .16em;
 }
 .nw-setup-count { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
@@ -999,9 +1007,8 @@ export const CSS = `
   font-family: var(--font); touch-action: manipulation;
 }
 .nw-choice-card.is-selected {
-  border-color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 8%, var(--bg));
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 34%, transparent);
+  border-color: color-mix(in srgb, var(--text) 40%, var(--border));
+  background: var(--sel-fill, var(--surface-2));
 }
 .nw-choice-check {
   flex: 0 0 20px; width: 20px; height: 20px; display: grid; place-items: center;
@@ -1010,9 +1017,24 @@ export const CSS = `
 }
 .nw-choice-card.is-selected .nw-choice-check { background: var(--accent); border-color: var(--accent); }
 .nw-choice-card strong { display: block; margin: 1px 0 5px; font-size: 13.5px; }
-.nw-choice-card small { display: block; color: var(--muted); font-size: 11.5px; line-height: 1.45; }
-.nw-source-inputs { display: grid; grid-template-columns: 1fr; }
-.nw-source-inputs .nw-field-label:not(:first-child) { margin-top: 18px; }
+.nw-choice-card small { display: block; color: var(--muted); font-size: 12px; line-height: 1.45; }
+.nw-source-inputs { display: grid; grid-template-columns: 1fr; gap: 18px; }
+.nw-settings-sources .nw-preference-fields { gap: 10px; }
+.nw-settings-sources .nw-choice-grid { display: flex; flex-wrap: wrap; gap: 6px; }
+.nw-settings-sources .nw-choice-card {
+  min-height: 44px; align-items: center; gap: 6px; padding: 0 10px;
+  border-radius: 8px; background: var(--bg);
+}
+.nw-settings-sources .nw-choice-card.is-selected {
+  background: var(--sel-fill, var(--surface)); border-color: var(--border); box-shadow: none;
+}
+.nw-settings-sources .nw-choice-card .nw-choice-check { border: 0; background: none; color: var(--text); }
+.nw-settings-sources .nw-choice-card strong { margin: 0; font-size: 13px; }
+.nw-settings-sources .nw-choice-card small { display: none; }
+.nw-settings-sources .nw-source-inputs { gap: 10px; }
+@media (min-width: 520px) {
+  .nw-settings-sources .nw-source-inputs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 .nw-choice-card strong,
 .nw-choice-card small,
 .nw-source-inputs .nw-text-input {
@@ -1040,24 +1062,8 @@ export const CSS = `
 .nw-voice-dependency__actions {
   display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 13px;
 }
-.nw-voice-store-button,
-.nw-voice-recheck-button {
-  min-height: 44px; padding: 8px 12px; border-radius: 10px;
-  font: inherit; font-size: 12px; font-weight: 750; cursor: pointer;
-  touch-action: manipulation;
-}
-.nw-voice-store-button {
-  border: 1px solid var(--accent); background: var(--accent); color: var(--accent-fg);
-}
-.nw-voice-recheck-button {
-  border: 1px solid var(--border); background: transparent; color: var(--text);
-}
-.nw-voice-store-button:focus-visible,
-.nw-voice-recheck-button:focus-visible {
-  outline: 2px solid var(--accent); outline-offset: 2px;
-}
 .nw-voice-dependency__body > .nw-voice-dependency__status {
-  color: var(--danger, #ef4444); font-size: 11.5px;
+  color: var(--danger, #ef4444); font-size: 12px;
 }
 .nw-switch-row {
   width: 100%; min-height: 78px; display: flex; align-items: center;
@@ -1066,7 +1072,7 @@ export const CSS = `
   font-family: var(--font); cursor: pointer;
 }
 .nw-switch-row strong { display: block; margin-bottom: 4px; font-size: 14px; }
-.nw-switch-row small { display: block; color: var(--muted); font-size: 11.5px; line-height: 1.4; }
+.nw-switch-row small { display: block; color: var(--muted); font-size: 12px; line-height: 1.4; }
 .nw-switch {
   flex: 0 0 44px; width: 44px; height: 25px; padding: 3px; box-sizing: border-box;
   border-radius: 999px; background: var(--border); transition: background .16s ease;
@@ -1081,13 +1087,6 @@ export const CSS = `
 .nw-tts-actions {
   padding: 0 8px 4px; border-top: 1px solid var(--border);
 }
-.nw-inline-button {
-  margin-top: 9px; padding: 0; border: 0; background: transparent;
-  color: var(--accent); font: inherit; font-size: 12px; font-weight: 750;
-  cursor: pointer;
-}
-.nw-inline-button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
-.nw-tts-download { width: 100%; margin-top: 15px; justify-content: center; }
 .nw-listening-feedback:empty { display: none; }
 .nw-tts-setup-status {
   margin-top: 14px; padding: 12px 13px; border: 1px solid var(--border);
@@ -1102,12 +1101,10 @@ export const CSS = `
   color: var(--muted); font-variant-numeric: tabular-nums;
 }
 .nw-tts-setup-status.is-error { border-color: color-mix(in srgb, var(--danger, #ef4444) 42%, var(--border)); }
-.nw-tts-setup-status.is-error .nw-tts-setup-copy strong { color: var(--danger, #ef4444); }
+.nw-tts-setup-status.is-error .nw-tts-setup-copy strong { color: var(--danger-text, var(--danger, #ef4444)); }
 @media (hover: hover) {
-  .nw-choice-card:hover { border-color: var(--accent); }
-  .nw-switch-row:hover { background: color-mix(in srgb, var(--accent) 5%, transparent); }
-  .nw-voice-store-button:hover { filter: brightness(.94); }
-  .nw-voice-recheck-button:hover { border-color: var(--accent); }
+  .nw-choice-card:not(.is-selected):hover { border-color: color-mix(in srgb, var(--text) 25%, var(--border)); }
+  .nw-switch-row:hover { background: var(--hover-wash, color-mix(in srgb, var(--text) 6%, transparent)); }
 }
 @media (max-width: 540px) {
   .nw-setup-shell { padding-left: 14px; padding-right: 14px; }
@@ -1116,8 +1113,6 @@ export const CSS = `
   .nw-choice-card { min-height: 88px; }
   .nw-voice-dependency { grid-template-columns: 48px minmax(0, 1fr); padding: 15px; gap: 12px; }
   .nw-voice-dependency__icon { width: 48px; height: 48px; border-radius: 12px; }
-  .nw-voice-dependency__actions { align-items: stretch; flex-direction: column; }
-  .nw-voice-store-button, .nw-voice-recheck-button { width: 100%; }
 }
 
 /* mobius-ui:ReducedMotion v1 -- honor the OS reduce-motion setting */

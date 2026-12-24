@@ -415,8 +415,7 @@ ${NEWS_REPORT_HEIGHT_SCRIPT}
   *:not(html):not(body):not(article) { max-width: 100%; }
   body {
     margin: 0;
-    padding: clamp(var(--sp-4), 4vw, var(--sp-7));
-    padding-bottom: var(--sp-7);
+    padding: var(--sp-5) clamp(20px, 4vw, 30px) var(--sp-7);
     /* The host reader owns the page surface. A report-local corner glow made
        the right edge look wider and visually disconnected from the centered
        News rail, especially on desktop. */
@@ -450,39 +449,35 @@ ${NEWS_REPORT_HEIGHT_SCRIPT}
   article.news-report > header h1 {
     margin: 0;
     font-size: clamp(var(--step-3), 5.5vw, var(--step-4));
-    line-height: 1.12;
+    line-height: 1.16;
     font-weight: 680;
-    letter-spacing: 0;
+    letter-spacing: -0.02em;
+    text-wrap: balance;
     color: var(--text);
   }
 
-  /* TL;DR summary card — accent-tinted surface, no side rail. */
+  /* The summary is the one shaded reading inset, not a second masthead. */
   details.news-report__summary {
     margin: 0 0 var(--sp-5);
-    padding: var(--sp-4) var(--sp-5);
-    border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--border));
-    border-radius: var(--radius);
-    background: color-mix(in srgb, var(--accent) 8%, var(--surface));
-    box-shadow: 0 1px 2px rgba(0,0,0,.04), 0 4px 14px rgba(0,0,0,.05);
+    padding: 0 var(--sp-4);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--surface);
   }
-  details.news-report__summary summary {
+  details.news-report__summary > summary {
     cursor: pointer;
-    color: var(--accent);
-    font-weight: 700;
-    font-size: var(--step--1);
-    letter-spacing: 0;
-    margin-bottom: var(--sp-2);
-    list-style: none;
+    color: var(--text);
+    font-weight: 660;
+    font-size: 0.9375rem;
   }
-  details.news-report__summary summary::-webkit-details-marker { display: none; }
+  details.news-report__summary[open] { padding-bottom: var(--sp-4); }
   details.news-report__summary > p {
     margin: 0;
     font-size: var(--step-0);
     line-height: 1.62;
     color: var(--text);
   }
-  /* Key developments inside the summary card — dreaming's .keypoints:
-     accent dots + hairline separators instead of default bullets. */
+  /* Key developments inside the summary: dots and hairline separators. */
   details.news-report__summary ul {
     list-style: none;
     margin: var(--sp-3) 0 0;
@@ -503,7 +498,7 @@ ${NEWS_REPORT_HEIGHT_SCRIPT}
     width: 7px;
     height: 7px;
     border-radius: 50%;
-    background: var(--accent);
+    background: var(--muted);
   }
 
   /* Strong lede — the opening paragraph of the body reads large and bold,
@@ -554,7 +549,7 @@ ${NEWS_REPORT_HEIGHT_SCRIPT}
   p { margin: 0 0 var(--sp-4); }
 
   a {
-    color: var(--accent);
+    color: inherit;
     text-decoration-thickness: 0.08em;
     text-underline-offset: 0.18em;
   }
@@ -565,56 +560,57 @@ ${NEWS_REPORT_HEIGHT_SCRIPT}
     box-shadow: 0 0 0 3px var(--accent-tint);
   }
 
-  /* Long-tail drill-downs — "Also today" / "In brief". Collapsed card
-     with a rotating chevron, same affordance as the dreaming brief's
-     details blocks: terse by default, detail on tap. */
+  /* Long-tail drill-downs are inline disclosures with the same affordance
+     as the summary; the authored default open/closed state is untouched. */
   details.news-report__more {
     margin: var(--sp-5) 0;
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    background: var(--surface);
-    box-shadow: 0 1px 2px rgba(0,0,0,.04), 0 4px 14px rgba(0,0,0,.05);
-    overflow: hidden;
+    border-block: 1px solid var(--border);
   }
+  details.news-report__summary > summary,
   details.news-report__more > summary {
-    cursor: pointer;
     list-style: none;
     display: flex;
     align-items: center;
-    gap: var(--sp-2);
-    padding: var(--sp-3) var(--sp-4);
-    font-weight: 600;
+    justify-content: space-between;
+    gap: var(--sp-3);
+    min-height: 44px;
+    cursor: pointer;
     color: var(--text);
   }
+  details.news-report__more > summary { padding: var(--sp-2) 3px 0 0; font-weight: 650; }
+  details.news-report__summary > summary::-webkit-details-marker,
   details.news-report__more > summary::-webkit-details-marker { display: none; }
-  details.news-report__more > summary::before {
-    content: "›";
-    display: inline-block;
-    transition: transform .15s ease;
-    color: var(--accent);
-    font-weight: 700;
+  details.news-report__summary > summary::after,
+  details.news-report__more > summary::after {
+    content: "";
+    flex: 0 0 auto;
+    width: 7px;
+    height: 7px;
+    margin-inline-end: 3px;
+    color: var(--muted);
+    border-inline-end: 1.5px solid currentColor;
+    border-block-end: 1.5px solid currentColor;
+    transform: rotate(-45deg);
   }
-  details.news-report__more[open] > summary::before { transform: rotate(90deg); }
+  details.news-report__summary[open] > summary::after,
+  details.news-report__more[open] > summary::after { transform: rotate(45deg); }
+  details.news-report__summary > summary:focus-visible,
   details.news-report__more > summary:focus-visible {
     outline: 2px solid var(--accent);
-    outline-offset: 2px;
+    outline-offset: -2px;
   }
-  /* Margins (not padding) inset the content so a nested list keeps its
-     own padding-left and the bullets stay inside the card. */
   details.news-report__more > *:not(summary) {
     margin-top: 0;
     margin-bottom: var(--sp-3);
-    margin-left: var(--sp-4);
-    margin-right: var(--sp-4);
   }
 
   /* Blockquote — muted pull-quote surface. */
   blockquote {
     margin: var(--sp-5) 0;
     padding: var(--sp-4) var(--sp-5);
-    border: 1px solid color-mix(in srgb, var(--accent) 24%, var(--border));
+    border: 1px solid var(--border);
     border-radius: var(--radius-sm);
-    background: color-mix(in srgb, var(--accent) 7%, var(--surface));
+    background: var(--surface);
     color: var(--muted);
     font-style: italic;
   }
@@ -627,7 +623,6 @@ ${NEWS_REPORT_HEIGHT_SCRIPT}
     border-radius: var(--radius);
     border: 1px solid var(--border);
     background: var(--surface);
-    box-shadow: 0 1px 2px rgba(0,0,0,.04), 0 4px 14px rgba(0,0,0,.05);
   }
   figure { display: block; }
   figure img { margin: 0; display: block; }

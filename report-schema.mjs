@@ -224,6 +224,15 @@ export function isErrorReport(report) {
   return /^(?:(?:today['’]s|news) )?digest (?:could not be generated|couldn['’]t be generated|unavailable)\b/i.test(text.trim())
 }
 
+// A legacy digest may start with a section heading. Only show a title in the
+// list when the author supplied a masthead, not the first headline anywhere.
+export function reportMastheadTitle(report) {
+  const html = report?.html
+  if (typeof html !== 'string') return ''
+  const header = html.match(/<header\b[^>]*>([\s\S]*?)<\/header>/i)?.[1] || ''
+  return firstMatch(header, /<h1\b[^>]*>([\s\S]*?)<\/h1>/i)
+}
+
 export function normalizeHtmlReport(html, fallbackDate = '') {
   if (typeof html !== 'string') return null
   // Pull the declarative question carrier out of the FULL raw HTML first —

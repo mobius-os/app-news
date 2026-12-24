@@ -22,11 +22,11 @@ Möbius will fetch the manifest, show you the requested permissions and schedule
 
 From the **Settings** tab inside the app:
 
-- **Editorial brief** — plain-English description of what you want in the digest: topics, regions, beats, sources, tone. This is the main lever; the more specific you are, the better the report. A **Reset to default** button restores the seeded brief.
+- **Editorial prompt** — plain-English description of what you want in the digest: topics, regions, beats, sources, tone. This is the main lever; the more specific you are, the better the report. A **Reset to default** button restores the seeded brief.
 - **Sources** — choose established reporting, independent reporting, or both, with named sources to seek out or avoid.
-- **Listening** — off by default. News follows the active voice selected in **Voice** on the current device. Voice owns downloads, languages, and voice selection; News never keeps a second speech choice.
+- **Voice** — listening is off by default. News follows the active voice selected in **Voice** on the current device. Voice owns downloads, languages, and voice selection; News never keeps a second speech choice.
 - **Agent / Model** — which connected provider + model generates the digest (Claude Code or OpenAI Codex), using the same visible model list as chat.
-- **Schedule** — choose the daily run time from inside the app.
+- **Schedule** — choose Run daily to set a time, or Manual only to stop automatic reports without losing that time. Run now works in either mode.
 - **Run now** — generate today's digest on demand instead of waiting for the scheduled run.
 
 ## How it works

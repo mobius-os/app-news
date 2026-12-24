@@ -65,7 +65,7 @@ function GenerateReportConfirmation({ onCancel, onConfirm }) {
           This may replace today’s digest. If the new run fails, your existing digest stays as it is.
         </p>
         <div className="nw-confirm-actions">
-          <button type="button" className="nw-btn-secondary" onClick={onCancel}>Cancel</button>
+          <button type="button" className="nw-btn nw-btn--quiet" onClick={onCancel}>Cancel</button>
           <button ref={confirmRef} type="button" className="nw-btn" onClick={onConfirm}>Generate report</button>
         </div>
       </section>
@@ -123,7 +123,7 @@ export default function App({ appId, token }) {
       // (at worst a stale displayed time). Don't alarm over a schedule that saved.
       if (rec.path === 'schedule.json') return
       // rec.path is the storage path; show a human label for the known files.
-      const label = rec.path === 'topics.txt' ? 'editorial brief'
+      const label = rec.path === 'topics.txt' ? 'editorial prompt'
         : rec.path === 'preferences.json' ? 'digest preferences'
         : rec.path === 'agent.json' ? 'agent settings'
         : rec.path?.startsWith?.('question-answers/') ? 'your answers'
