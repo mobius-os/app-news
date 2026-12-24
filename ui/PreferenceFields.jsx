@@ -1,4 +1,5 @@
 import React from 'react'
+import { Check } from '@openai/apps-sdk-ui/components/Icon'
 import {
   SOURCE_TYPE_OPTIONS,
   updatePreference,
@@ -39,7 +40,7 @@ export function SourcePreferenceFields({ value, onChange }) {
                 aria-pressed={selected}
                 onClick={() => toggleType(option.id)}
               >
-                <span className="nw-choice-check" aria-hidden="true">{selected ? '✓' : ''}</span>
+                <span className="nw-choice-check" aria-hidden="true">{selected && <Check width={14} height={14} />}</span>
                 <span>
                   <strong>{option.label}</strong>
                   <small>{option.description}</small>
@@ -51,23 +52,27 @@ export function SourcePreferenceFields({ value, onChange }) {
       </fieldset>
 
       <div className="nw-source-inputs">
-        <label className="nw-field-label" htmlFor="nw-include-sources">Include</label>
-        <input
-          id="nw-include-sources"
-          className="nw-text-input"
-          value={value.include_sources}
-          onChange={(event) => onChange(updatePreference(value, { include_sources: event.target.value }))}
-          placeholder="Reuters, BBC, Rest of World, official statistics"
-        />
+        <div>
+          <label className="nw-field-label" htmlFor="nw-include-sources">Include</label>
+          <input
+            id="nw-include-sources"
+            className="nw-text-input"
+            value={value.include_sources}
+            onChange={(event) => onChange(updatePreference(value, { include_sources: event.target.value }))}
+            placeholder="Reuters, BBC, Rest of World"
+          />
+        </div>
 
-        <label className="nw-field-label" htmlFor="nw-exclude-sources">Exclude</label>
-        <input
-          id="nw-exclude-sources"
-          className="nw-text-input"
-          value={value.exclude_sources}
-          onChange={(event) => onChange(updatePreference(value, { exclude_sources: event.target.value }))}
-          placeholder="tabloids, press releases, paywalled opinion"
-        />
+        <div>
+          <label className="nw-field-label" htmlFor="nw-exclude-sources">Exclude</label>
+          <input
+            id="nw-exclude-sources"
+            className="nw-text-input"
+            value={value.exclude_sources}
+            onChange={(event) => onChange(updatePreference(value, { exclude_sources: event.target.value }))}
+            placeholder="Tabloids, press releases"
+          />
+        </div>
       </div>
     </div>
   )
@@ -133,7 +138,7 @@ export function TtsPreferenceFields({
               {dependency.action && (
                 <button
                   type="button"
-                  className="nw-voice-store-button"
+                  className="nw-btn"
                   onClick={dependency.action.onClick}
                 >
                   {dependency.action.label}
@@ -141,7 +146,7 @@ export function TtsPreferenceFields({
               )}
               <button
                 type="button"
-                className="nw-voice-recheck-button"
+                className="nw-btn nw-btn--quiet"
                 onClick={() => onRefresh?.()}
               >
                 Check again

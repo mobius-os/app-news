@@ -2,6 +2,69 @@ import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { OpenaiLogoRegular } from '@openai/apps-sdk-ui/components/Icon'
 
+// Möbius's own agent picker (the chat's model picker), asked for with
+// `moebius:choose-agent`. Resolves { outcome: 'chosen', agent: { provider,
+// model, effort? } }, { outcome: 'cancelled' }, or { outcome: 'unsupported' }
+// when this host shows no such picker (an older Möbius, the app opened outside
+// Möbius, or a refused request); the caller then shows its own list. A host
+// that never accepts is remembered, so later opens fall back at once.
+const SHELL_AGENT_PICKER_ACCEPT_MS = 2000
+let shellAgentPickerMissing = false
+
+function chosenShellAgent(agent) {
+  if (typeof agent?.provider !== 'string' || !agent.provider) return null
+  if (typeof agent.model !== 'string' || !agent.model) return null
+  return {
+    provider: agent.provider,
+    model: agent.model,
+    ...(typeof agent.effort === 'string' && agent.effort ? { effort: agent.effort } : {}),
+  }
+}
+
+export function chooseAgentInShell(request = {}) {
+  return new Promise(resolve => {
+    const host = typeof window !== 'undefined' ? window.parent : null
+    if (shellAgentPickerMissing || !host || host === window || typeof host.postMessage !== 'function') {
+      resolve({ outcome: 'unsupported' })
+      return
+    }
+    const requestId = `choose-agent:${Date.now().toString(36)}:${Math.random().toString(36).slice(2)}`
+    let timer = null
+    const finish = result => {
+      clearTimeout(timer)
+      window.removeEventListener('message', onMessage)
+      resolve(result)
+    }
+    function onMessage(event) {
+      const data = event.data
+      if (event.source !== host || data?.requestId !== requestId) return
+      if (data.type === 'moebius:choose-agent-accepted') {
+        clearTimeout(timer)
+        return
+      }
+      if (data.type !== 'moebius:choose-agent-result') return
+      if (data.ok !== true) {
+        finish({ outcome: 'unsupported' })
+        return
+      }
+      const agent = data.result?.outcome === 'chosen' ? chosenShellAgent(data.result.agent) : null
+      finish(agent ? { outcome: 'chosen', agent } : { outcome: 'cancelled' })
+    }
+    window.addEventListener('message', onMessage)
+    timer = setTimeout(() => {
+      shellAgentPickerMissing = true
+      finish({ outcome: 'unsupported' })
+    }, SHELL_AGENT_PICKER_ACCEPT_MS)
+    const { title, description, confirmLabel, preselect, providers, withEffort } = request
+    host.postMessage({
+      type: 'moebius:choose-agent', requestId, title, description, confirmLabel,
+      ...(preselect?.provider && preselect?.model ? { preselect } : {}),
+      ...(providers ? { providers } : {}),
+      ...(withEffort === false ? { withEffort: false } : {}),
+    }, '*')
+  })
+}
+
 function ClaudeLogo() {
   return (
     <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
@@ -35,6 +98,7 @@ export function ModelPicker({
   effort = '',
 }) {
   const [open, setOpen] = useState(false)
+  const [asking, setAsking] = useState(false)
   const sheetRef = useRef(null)
   const closeRef = useRef(null)
   const triggerRef = useRef(null)
@@ -56,8 +120,25 @@ export function ModelPicker({
     try { handle?.close?.() } catch {}
   }, [])
 
+  // Inside Möbius the shell's own agent picker (the chat's model list) chooses,
+  // starting on this slot's model and offering only the providers this app
+  // runs. The sheet below is the fallback for a host without that picker.
   const openSheet = useCallback(async () => {
-    if (open) return
+    if (open || asking) return
+    setAsking(true)
+    const result = await chooseAgentInShell({
+      title,
+      confirmLabel: 'Use model',
+      preselect: !useSettingsDefault && model ? { provider, model, effort } : null,
+      providers: (groups || []).map((group) => group.key),
+    })
+    setAsking(false)
+    if (result.outcome === 'cancelled') return
+    if (result.outcome === 'chosen') {
+      const chosen = result.agent
+      onChange(chosen.provider, chosen.model, chosen.effort || '')
+      return
+    }
     if (window.mobius?.nav?.open) {
       let handle = null
       handle = window.mobius.nav.open(navKey, {
@@ -83,7 +164,7 @@ export function ModelPicker({
       }
     }
     setOpen(true)
-  }, [navKey, open])
+  }, [navKey, open, asking, title, useSettingsDefault, model, provider, groups, onChange, effort])
 
   useEffect(() => {
     if (!open) return undefined
@@ -130,6 +211,7 @@ export function ModelPicker({
         type="button"
         className="mobius-model-trigger"
         onClick={openSheet}
+        aria-busy={asking || undefined}
         aria-haspopup="dialog"
         aria-label={triggerLabel}
       >
@@ -157,6 +239,11 @@ export function ModelPicker({
           </span>
         )}
       </button>
+      {!useSettingsDefault && onSettingsDefault && (
+        <button type="button" className="mobius-model-default" onClick={onSettingsDefault}>
+          Use default from settings
+        </button>
+      )}
       {open && createPortal(
         <div
           className="mobius-model-sheet__backdrop"

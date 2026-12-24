@@ -37,6 +37,36 @@ import { SourcePreferenceFields, TtsPreferenceFields } from './PreferenceFields.
 import { useVoiceCatalog } from './useVoiceCatalog.js'
 import { migrateAgentModels } from '../model-selection.mjs'
 
+const HOURS_24 = Array.from({ length: 24 }, (_, value) => String(value).padStart(2, '0'))
+const MINUTES_60 = Array.from({ length: 60 }, (_, value) => String(value).padStart(2, '0'))
+
+function Time24Field({ value, onChange, disabled, title }) {
+  const [hour = '00', minute = '00'] = String(value || '').split(':')
+  return (
+    <div className="nw-time24" role="group" aria-label="Daily digest time" title={title}>
+      <select
+        className="nw-model-select"
+        value={hour}
+        onChange={(event) => onChange(`${event.target.value}:${minute}`)}
+        aria-label="Hour, 24-hour clock"
+        disabled={disabled}
+      >
+        {HOURS_24.map((option) => <option key={option} value={option}>{option}</option>)}
+      </select>
+      <span aria-hidden="true">:</span>
+      <select
+        className="nw-model-select"
+        value={minute}
+        onChange={(event) => onChange(`${hour}:${event.target.value}`)}
+        aria-label="Minute"
+        disabled={disabled}
+      >
+        {MINUTES_60.map((option) => <option key={option} value={option}>{option}</option>)}
+      </select>
+    </div>
+  )
+}
+
 function effortForProvider(provider, value) {
   const levels = EFFORT_LEVELS[provider] || []
   return levels.some((level) => level.value === value)
@@ -103,7 +133,7 @@ export function SettingsTab({
   // errors. Same fallback as the shell's ChatSettingsPanel.
   const [connectedProviders, setConnectedProviders] = useState(null)
   const [schedule, setSchedule] = useState(DEFAULT_SCHEDULE)
-  const [loading, setLoading] = useState(true)
+  const [topicsReady, setTopicsReady] = useState(false)
   // True when the brief currently in the textarea was NOT read live from
   // the server this session (offline cache fallback, or bundled default
   // because there was no cache). Saving a stale brief offline would queue
@@ -123,6 +153,11 @@ export function SettingsTab({
   const [agentError, setAgentError] = useState('')
   const [scheduleToast, setScheduleToast] = useState('')
   const [scheduleError, setScheduleError] = useState('')
+  const [schedulePaused, setSchedulePaused] = useState(null)
+  const [scheduleStatus, setScheduleStatus] = useState('loading')
+  const [pauseBusy, setPauseBusy] = useState(false)
+  const [pauseError, setPauseError] = useState('')
+  const pauseRequestRef = useRef(false)
   // Run-now affordance state. The button delegates to the same
   // /api/apps/<id>/run-job endpoint the Reports tab uses for
   // "Generate report now" — Settings just gets a compact entry-point
@@ -163,15 +198,13 @@ export function SettingsTab({
   const scheduleSaveChainRef = useRef(Promise.resolve())
   const scheduleSaveSeqRef = useRef(0)
 
+  // Settings has three independent reads. The prompt and source preferences
+  // don't depend on the catalogue or the scheduler.
   useEffect(() => {
-    (async () => {
-      const [tRes, aRes, pRes, mRes, sRes] = await Promise.all([
-        getText(`/api/storage/apps/${appId}/topics.txt`, token, appId),
-        getJSON(`/api/storage/apps/${appId}/agent.json`, token, appId),
-        getJSON(`/api/auth/providers/status`, token),
-        getJSON(`/api/auth/providers/models`, token),
-        getJSON(`/api/storage/apps/${appId}/schedule.json`, token, appId),
-      ])
+    let current = true
+    void (async () => {
+      const tRes = await getText(`/api/storage/apps/${appId}/topics.txt`, token, appId)
+      if (!current) return
       // Brief: prefer the live server read and refresh the offline
       // cache from it. When the read fails (offline / transient), fall
       // back to the cached brief so the textarea shows the user's real
@@ -190,7 +223,42 @@ export function SettingsTab({
         // can't overwrite the server copy with an un-loaded value.
         setTopicsStale(true)
       }
-      setSchedule(parseSchedule(sRes.ok ? sRes.data : null))
+      setTopicsReady(true)
+    })()
+    return () => { current = false }
+  }, [appId, token])
+
+  useEffect(() => {
+    let current = true
+    void (async () => {
+      const [sRes, recurringRes] = await Promise.all([
+        getJSON(`/api/storage/apps/${appId}/schedule.json`, token, appId),
+        getJSON('/api/apps/schedules', token),
+      ])
+      if (!current) return
+      const recurring = Array.isArray(recurringRes.data)
+        ? recurringRes.data.find((item) => item.id === Number(appId))
+        : null
+      setSchedule(parseSchedule(recurring ? {
+        ...(sRes.ok ? sRes.data : {}),
+        cron: recurring.zone_cron || recurring.cron,
+        timezone: recurring.timezone || recurring.server_timezone,
+      } : sRes.ok ? sRes.data : null))
+      setSchedulePaused(typeof recurring?.paused === 'boolean' ? recurring.paused : null)
+      setScheduleStatus(recurringRes.ok ? 'ready' : 'unavailable')
+    })()
+    return () => { current = false }
+  }, [appId, token])
+
+  useEffect(() => {
+    let current = true
+    void (async () => {
+      const [aRes, pRes, mRes] = await Promise.all([
+        getJSON(`/api/storage/apps/${appId}/agent.json`, token, appId),
+        getJSON('/api/auth/providers/status', token),
+        getJSON('/api/auth/providers/models', token),
+      ])
+      if (!current) return
       // Stitch the model list into PROVIDER_ORDER, or fall back if
       // the endpoint isn't there (older mobius / offline).
       const groups = mRes.ok ? buildProviderGroups(mRes.data) : FALLBACK_GROUPS
@@ -280,8 +348,8 @@ export function SettingsTab({
         setFallbackModel(storedFallbackModel || knownFallback.models?.[0]?.id || '')
         setFallbackEffort(effortForProvider(knownFallback.key, storedFallbackEffort))
       }
-      setLoading(false)
     })()
+    return () => { current = false }
   }, [appId, token])
 
   // A write is durable only when it landed online ({synced}) or was queued
@@ -387,11 +455,13 @@ export function SettingsTab({
     showTopicsOutcome(outcome)
   }, [appId, token, onSetupComplete])
 
-  const saveAgent = useCallback(async (nextProvider, nextModel) => {
+  // `requestedEffort` comes with a choice from the shell's agent picker, which
+  // sets model and effort together; a model-only pick keeps the current level.
+  const saveAgent = useCallback(async (nextProvider, nextModel, requestedEffort = effort) => {
     const prevProvider = provider
     const prevModel = model
     const prevEffort = effort
-    const nextEffort = effortForProvider(nextProvider, effort)
+    const nextEffort = effortForProvider(nextProvider, requestedEffort || effort)
     const seq = ++saveAgentSeqRef.current
     const prevMode = primaryAgentMode
     setPrimaryAgentMode('app')
@@ -498,11 +568,11 @@ export function SettingsTab({
     )
   }, [providerGroups, connectedProviders, provider])
 
-  const saveFallbackAgent = useCallback(async (nextProvider, nextModel, nextMode = 'app') => {
+  const saveFallbackAgent = useCallback(async (nextProvider, nextModel, nextMode = 'app', requestedEffort = fallbackEffort) => {
     const prevProvider = fallbackProvider
     const prevModel = fallbackModel
     const prevEffort = fallbackEffort
-    const nextEffort = nextProvider ? effortForProvider(nextProvider, fallbackEffort) : ''
+    const nextEffort = nextProvider ? effortForProvider(nextProvider, requestedEffort || fallbackEffort) : ''
     const seq = ++saveAgentSeqRef.current
     const prevMode = secondaryAgentMode
     setSecondaryAgentMode(nextMode)
@@ -694,14 +764,35 @@ export function SettingsTab({
     return queued
   }, [appId, token, online, onSetupComplete])
 
-  const onScheduleChange = useCallback((e) => {
-    const [h, m] = e.target.value.split(':').map(Number)
+  const onScheduleChange = useCallback((value) => {
+    const [h, m] = value.split(':').map(Number)
     if (Number.isFinite(h) && Number.isFinite(m)) {
       const next = { ...schedule, hour: h, minute: m }
       setSchedule(next)
       saveSchedule(next)
     }
   }, [schedule, saveSchedule])
+
+  const changeSchedulePause = useCallback(async (paused) => {
+    if (!online || schedulePaused == null || paused === schedulePaused || pauseRequestRef.current) return
+    pauseRequestRef.current = true
+    setPauseBusy(true)
+    setPauseError('')
+    try {
+      const response = await fetch(`/api/apps/${appId}/schedule`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ paused }),
+      })
+      if (!response.ok || (await response.json()).paused !== paused) throw new Error('Pause not confirmed')
+      setSchedulePaused(paused)
+    } catch {
+      setPauseError('Couldn’t change how reports run. Try again.')
+    } finally {
+      pauseRequestRef.current = false
+      setPauseBusy(false)
+    }
+  }, [appId, token, online, schedulePaused])
 
   const handleRunNow = useCallback(async () => {
     // Use the ref (not the state) as the sync guard — two clicks in
@@ -760,17 +851,15 @@ export function SettingsTab({
     (EFFORT_LEVELS[selectedProvider] || []).find((level) => level.value === value)?.label || value
   )
 
-  if (loading) return <div className="nw-loading">Loading settings…</div>
-
   return (
     <div className="nw-settings-wrap">
-      <div className="nw-settings-section nw-settings-section--editorial">
+      <div className="nw-settings-section">
         {/* Label: "Editorial brief" rather than the old "What to search
             for". The textarea now carries most of the editorial intent
             (topics, sources, voice, framing), while system-prompt.md is
             kept as a thin technical schema. "Editorial brief" sets the
             expectation that this is prose, not a keyword list. */}
-        <label className="nw-label" htmlFor="nw-editorial-brief">Editorial brief</label>
+        <h2 className="nw-label"><label htmlFor="nw-editorial-brief">Editorial prompt</label></h2>
         {/* Fixed, non-editable helper: this is the "make it yours" framing
             that used to live as the first paragraph of the brief itself.
             Surfaced here so it guides the editor without the curator reading
@@ -783,15 +872,15 @@ export function SettingsTab({
           id="nw-editorial-brief"
           name="editorial_brief"
           className="nw-topics-textarea"
-          value={topics}
+          value={topicsReady ? topics : ''}
+          readOnly={!topicsReady}
+          aria-busy={!topicsReady}
           // A user edit is intentional content, so it's safe to save even
           // if the live read never landed — clear the stale guard.
           onChange={(e) => { setTopics(e.target.value); setTopicsStale(false) }}
-          // 12 rows by default so the editorial brief has room to
-          // breathe; the user can still drag the resize handle.
-          rows={12}
+          rows={6}
           spellCheck={true}
-          placeholder={TOPICS_PLACEHOLDER}
+          placeholder={topicsReady ? TOPICS_PLACEHOLDER : 'Loading your prompt…'}
         />
         <div className="nw-btn-row">
           {/* Block saving an un-loaded brief while offline: the textarea
@@ -801,12 +890,12 @@ export function SettingsTab({
           <button
             className="nw-btn"
             onClick={saveTopics}
-            disabled={topicsStale && !online}
+            disabled={!topicsReady || (topicsStale && !online)}
             title={topicsStale && !online ? 'Reconnect to load and save your brief' : undefined}
           >
             Save
           </button>
-          <button className="nw-link-btn" onClick={resetTopics}>Reset to default</button>
+          <button className="nw-link-btn" onClick={resetTopics} disabled={!topicsReady}>Reset to default</button>
           {topicsStale && !online && (
             <span className="nw-status-hint">Offline — showing your cached brief</span>
           )}
@@ -815,11 +904,8 @@ export function SettingsTab({
         </div>
       </div>
 
-      <div className="nw-settings-section">
-        <label className="nw-label">Sources</label>
-        <p className="nw-note">
-          Choose the mix, then add any sources to include or avoid.
-        </p>
+      <div className="nw-settings-section nw-settings-sources">
+        <h2 className="nw-label">Sources</h2>
         <SourcePreferenceFields value={preferences} onChange={setPreferences} />
         <div className="nw-btn-row has-top">
           <button className="nw-btn" onClick={() => savePreferences('sources')}>Save sources</button>
@@ -828,26 +914,77 @@ export function SettingsTab({
         </div>
       </div>
 
-      <div className="nw-settings-section">
-        <label className="nw-label">Listening</label>
-        <TtsPreferenceFields
-          value={preferences}
-          catalog={speechCatalog}
-          onRefresh={refreshSpeechCatalog}
-          onChange={(next) => {
-            setPreferencesToast('')
-            setPreferencesError('')
-            void savePreferences('listening', next)
-          }}
-        />
-        <div className="nw-btn-row has-top nw-listening-feedback">
-          {preferencesTarget === 'listening' && preferencesToast && <span className="nw-toast">{preferencesToast}</span>}
-          {preferencesTarget === 'listening' && preferencesError && <span className="nw-error-toast">{preferencesError}</span>}
+      <section className="nw-settings-section" aria-labelledby="nw-schedule-heading">
+        <h2 className="nw-label" id="nw-schedule-heading">Schedule</h2>
+        {schedulePaused != null && (
+          <fieldset
+            className="nw-schedule-mode"
+            aria-label="Report generation"
+            disabled={!online || pauseBusy || scheduleToast === 'Saving…'}
+            aria-busy={pauseBusy}
+          >
+            <label>
+              <input
+                type="radio"
+                name="nw-schedule-mode"
+                checked={!schedulePaused}
+                onChange={() => changeSchedulePause(false)}
+              />
+              Run daily
+            </label>
+            <label>
+              <input
+                type="radio"
+                name="nw-schedule-mode"
+                checked={schedulePaused}
+                onChange={() => changeSchedulePause(true)}
+              />
+              Manual only
+            </label>
+          </fieldset>
+        )}
+        {scheduleStatus === 'loading' ? (
+          <p className="nw-note" role="status">Loading schedule…</p>
+        ) : scheduleStatus === 'unavailable' ? (
+          <p className="nw-note" role="status">
+            {online ? 'Couldn’t load the schedule. Reopen Settings to retry.' : 'Reconnect to check the schedule.'}
+          </p>
+        ) : schedulePaused ? (
+          <p className="nw-note" role="status">
+            No automatic reports. Your {timeValue(schedule)} run time is saved.
+          </p>
+        ) : (
+          <div className="nw-schedule-time">
+            <Time24Field
+              value={timeValue(schedule)}
+              onChange={onScheduleChange}
+              disabled={!online || pauseBusy}
+              title={!online ? 'Reconnect to change the schedule' : 'Changes save automatically'}
+            />
+            <span className="nw-note">{schedule.timezone || getBrowserTimezone()}</span>
+            {scheduleToast && <span className="nw-toast" role="status">{scheduleToast}</span>}
+            {scheduleError && <span className="nw-error-toast" role="alert">{scheduleError}</span>}
+          </div>
+        )}
+        {pauseError && <p className="nw-error-toast" role="alert">{pauseError}</p>}
+        <div className="nw-btn-row">
+          <button
+            type="button"
+            className="nw-btn"
+            onClick={() => onRequestGenerate?.(handleRunNow)}
+            disabled={runNowBusy || !online}
+            aria-busy={runNowBusy}
+            title={!online ? 'Online required to trigger a fetch' : undefined}
+          >
+            {runNowBusy ? 'Running…' : 'Run now'}
+          </button>
+          {runNowToast && <span className="nw-toast">{runNowToast}</span>}
+          {runNowError && <span className="nw-error-toast">{runNowError}</span>}
         </div>
-      </div>
+      </section>
 
       <div className="nw-settings-section">
-        <label className="nw-label">Background agents</label>
+        <h2 className="nw-label">Background agents</h2>
         <p className="nw-note">Tried in order.</p>
         {providerGroups === null ? (
           <div className="nw-note">Loading models…</div>
@@ -883,7 +1020,7 @@ export function SettingsTab({
                 model={secondaryAgentMode === 'system' ? '' : fallbackModel}
                 groups={providerGroups}
                 connectedProviders={connectedProviders}
-                onChange={saveFallbackAgent}
+                onChange={(nextProvider, nextModel, nextEffort) => saveFallbackAgent(nextProvider, nextModel, 'app', nextEffort)}
                 onSettingsDefault={() => toggleFallback(false)}
                 useSettingsDefault={secondaryAgentMode === 'system'}
                 title="News secondary model"
@@ -916,36 +1053,23 @@ export function SettingsTab({
       </div>
 
       <div className="nw-settings-section">
-        <label className="nw-label">Schedule</label>
-        <p className="nw-note">
-          Runs daily in {schedule.timezone || getBrowserTimezone()}.
-        </p>
-        <div className="nw-btn-row">
-          <input
-            type="time"
-            value={timeValue(schedule)}
-            onChange={onScheduleChange}
-            className="nw-model-select nw-time-input"
-            aria-label="Daily digest time"
-            disabled={!online}
-            title={!online ? 'Reconnect to change the schedule' : 'Changes save automatically'}
-          />
-          <button
-            type="button"
-            className="nw-btn-secondary"
-            onClick={() => onRequestGenerate?.(handleRunNow)}
-            disabled={runNowBusy || !online}
-            aria-busy={runNowBusy}
-            title={!online ? 'Online required to trigger a fetch' : undefined}
-          >
-            {runNowBusy ? 'Running…' : 'Run now'}
-          </button>
-          {scheduleToast && <span className="nw-toast">{scheduleToast}</span>}
-          {scheduleError && <span className="nw-error-toast">{scheduleError}</span>}
-          {runNowToast && <span className="nw-toast">{runNowToast}</span>}
-          {runNowError && <span className="nw-error-toast">{runNowError}</span>}
+        <h2 className="nw-label">Voice</h2>
+        <TtsPreferenceFields
+          value={preferences}
+          catalog={speechCatalog}
+          onRefresh={refreshSpeechCatalog}
+          onChange={(next) => {
+            setPreferencesToast('')
+            setPreferencesError('')
+            void savePreferences('listening', next)
+          }}
+        />
+        <div className="nw-btn-row has-top nw-listening-feedback">
+          {preferencesTarget === 'listening' && preferencesToast && <span className="nw-toast">{preferencesToast}</span>}
+          {preferencesTarget === 'listening' && preferencesError && <span className="nw-error-toast">{preferencesError}</span>}
         </div>
       </div>
+
     </div>
   )
 }

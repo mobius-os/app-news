@@ -384,14 +384,21 @@ test('client sanitizer allows the masthead tags (HEADER, H1)', () => {
   }
 })
 
-test('srcdoc CSS carries the dreaming-grade report styles', () => {
+test('report list titles come from the masthead, not a story or legacy section', () => {
+  assert.equal(reportMastheadTitle({ html: '<article><header><p>Daily digest</p><h1>Today&#x27;s <em>news</em></h1></header><h2>First story</h2></article>' }), "Today's news")
+  assert.equal(reportMastheadTitle({ html: '<article><header><p>Digest</p></header><h1>First story</h1></article>' }), '')
+  assert.equal(reportMastheadTitle({ summary: 'Legacy digest', headlines: ['Story'] }), '')
+  assert.equal(reportMastheadTitle(null), '')
+})
+
+test('srcdoc styles maintain readable report hierarchy and horizontal overflow guards', () => {
   const index = readRepoFile('domain.js')
   const fnStart = index.indexOf('function buildHtmlSrcDoc(')
   assert.ok(fnStart !== -1)
   const srcdoc = index.slice(fnStart, index.indexOf('</html>', fnStart))
   for (const marker of [
     'article.news-report > header h1',          // masthead headline
-    'details.news-report__summary ul li::before', // keypoints accent dots
+    'details.news-report__summary ul li::before', // keypoint markers
     'details.news-report__more',                  // long-tail drill-down card
     'overflow-x: hidden',                         // horizontal overflow guard
     '--step-4',                                   // headline tier of the type scale
@@ -653,11 +660,4 @@ test('normalizeHtmlReport carries speech hints but never exposes their script', 
   const report = normalizeHtmlReport(html, '2026-08-01')
   assert.equal(report.speechHints.length, 2)
   assert.ok(!/data-report-speech|mobius-speech\+json/.test(report.html))
-})
-
-test('report list titles come from the masthead, not a story or legacy section', () => {
-  assert.equal(reportMastheadTitle({ html: '<article><header><p>Daily digest</p><h1>Today&#x27;s <em>news</em></h1></header><h2>First story</h2></article>' }), "Today's news")
-  assert.equal(reportMastheadTitle({ html: '<article><header><p>Digest</p></header><h1>First story</h1></article>' }), '')
-  assert.equal(reportMastheadTitle({ summary: 'Legacy digest', headlines: ['Story'] }), '')
-  assert.equal(reportMastheadTitle(null), '')
 })

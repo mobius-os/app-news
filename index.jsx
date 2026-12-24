@@ -65,7 +65,7 @@ function GenerateReportConfirmation({ onCancel, onConfirm }) {
           This may replace today’s digest. If the new run fails, your existing digest stays as it is.
         </p>
         <div className="nw-confirm-actions">
-          <button type="button" className="nw-btn-secondary" onClick={onCancel}>Cancel</button>
+          <button type="button" className="nw-btn nw-btn--quiet" onClick={onCancel}>Cancel</button>
           <button ref={confirmRef} type="button" className="nw-btn" onClick={onConfirm}>Generate report</button>
         </div>
       </section>

@@ -26,7 +26,7 @@ From the **Settings** tab inside the app:
 - **Sources** — choose established reporting, independent reporting, or both, with named sources to seek out or avoid.
 - **Listening** — off by default. News follows the active voice selected in **Voice** on the current device. Voice owns downloads, languages, and voice selection; News never keeps a second speech choice.
 - **Agent / Model** — which connected provider + model generates the digest (Claude Code or OpenAI Codex), using the same visible model list as chat.
-- **Schedule** — choose the daily run time from inside the app.
+- **Schedule** — choose Run daily to set a time, or Manual only to stop automatic reports without losing that time. Run now works in either mode.
 - **Run now** — generate today's digest on demand instead of waiting for the scheduled run.
 
 ## How it works

@@ -1152,7 +1152,7 @@ test('detail view and picker sheet register shell back sentinels', () => {
 test('top and bottom pinned chrome honors standalone PWA safe areas', () => {
   const theme = readRepoFile('theme.js')
 
-  assert.match(theme, /\.nw-header\s*\{[\s\S]*padding:\s*max\(18px,\s*env\(safe-area-inset-top\)\)/)
+  assert.match(theme, /\.nw-header\s*\{[\s\S]*padding:\s*max\(12px,\s*env\(safe-area-inset-top\)\)/)
   assert.match(theme, /\.nw-reader-bar\s*\{[\s\S]*padding:\s*max\(11px,\s*env\(safe-area-inset-top\)\)\s*14px\s*11px;/)
   assert.match(theme, /\.nw-reader-bar\s*\{[\s\S]*width:\s*min\(100%,\s*760px\);\s*margin-inline:\s*auto;/)
   assert.match(theme, /\.nw-reader-split\s*\{[\s\S]*width:\s*min\(100%,\s*760px\);\s*margin-inline:\s*auto;/)
@@ -1438,7 +1438,11 @@ test('background agent slots use the Settings-style picker with an inherited def
   assert.ok(settings.includes("useSettingsDefault={secondaryAgentMode === 'system'}"))
   assert.ok(settings.includes('onChange={saveAgent}'))
   assert.ok(settings.includes("onSettingsDefault={() => savePrimaryMode('system')}"))
-  assert.ok(settings.includes('onChange={saveFallbackAgent}'))
+  // The shell's agent picker answers with model and effort together.
+  assert.ok(settings.includes("saveFallbackAgent(nextProvider, nextModel, 'app', nextEffort)"))
+  assert.ok(picker.includes("type: 'moebius:choose-agent'"), 'inside Möbius the shell picker chooses')
+  assert.ok(picker.includes('providers: (groups || []).map((group) => group.key)'), 'only providers News runs')
+  assert.ok(picker.includes('Use default from settings'), 'the inherited default stays beside the trigger')
   assert.ok(settings.includes('onSettingsDefault={() => toggleFallback(false)}'))
   assert.ok(!settings.includes('aria-label="News primary agent mode"'))
   assert.ok(!settings.includes('aria-label="News secondary agent mode"'))
