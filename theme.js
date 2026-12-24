@@ -556,7 +556,11 @@ export const CSS = `
   min-height: 44px; padding: 0 13px; border-radius: 7px;
   color: var(--muted); cursor: pointer; font-size: 13px;
 }
-.nw-schedule-mode label:has(input:checked) { background: var(--sel-fill, var(--surface-2)); color: var(--text); font-weight: 650; }
+/* The selected fill can equal the box's own surface, so an edge marks it. */
+.nw-schedule-mode label:has(input:checked) {
+  background: var(--sel-fill, var(--surface-2)); color: var(--text); font-weight: 650;
+  box-shadow: inset 0 0 0 1px var(--focus-edge, color-mix(in srgb, var(--text) 40%, var(--border)));
+}
 .nw-schedule-mode label:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: -2px; }
 .nw-schedule-mode input { position: absolute; inline-size: 1px; block-size: 1px; opacity: 0; }
 .nw-schedule-mode:disabled label { color: var(--muted); cursor: default; }
@@ -582,14 +586,14 @@ export const CSS = `
 /* Text actions use the Q&A Submit / Not now roles. Icon, playback,
    and choice controls keep their own geometry and semantics. */
 .nw-btn {
-  display: inline-flex; align-items: center; justify-content: center;
-  min-width: var(--card-action-min-width, 104px);
+  position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  width: fit-content; min-width: var(--card-action-min-width, 104px);
   min-height: var(--card-action-height, 36px);
-  padding: 4px var(--card-action-pad, 16px);
-  border: 1px solid var(--border);
+  padding: 0 var(--card-action-pad, 16px);
+  border: 1px solid var(--btn-edge, color-mix(in srgb, var(--text) 12%, transparent));
   border-radius: var(--card-action-radius, 9px);
-  background: var(--surface-2); color: var(--text);
-  font: 600 var(--card-action-font, 14px)/1.2 var(--font);
+  background: var(--btn-fill, var(--surface-2)); color: var(--text);
+  font: 600 var(--card-action-font, 14px)/1.2 var(--font); white-space: nowrap;
   cursor: pointer; touch-action: manipulation; user-select: none;
   transition: background .15s, opacity .15s;
 }
@@ -599,15 +603,16 @@ export const CSS = `
 }
 .nw-btn:disabled { color: var(--muted); opacity: .6; cursor: default; }
 @media (hover: hover) {
-  .nw-btn:not(:disabled):hover { background: color-mix(in srgb, var(--text) 12%, var(--surface-2)); }
+  .nw-btn:not(:disabled):hover { background: var(--btn-fill-hover, color-mix(in srgb, var(--text) 12%, var(--surface-2))); }
   .nw-btn.nw-btn--quiet:not(:disabled):hover {
     background: var(--hover-wash, color-mix(in srgb, var(--text) 6%, transparent));
     color: var(--text);
   }
 }
 .nw-btn:not(:disabled):active { opacity: .8; }
+/* A 36px button keeps a 44px touch target without growing. */
 @media (any-pointer: coarse) {
-  .nw-btn { min-height: max(44px, var(--card-action-height, 36px)); }
+  .nw-btn::after, .nw-rq__submit::after { content: ''; position: absolute; inset: -5px 0; }
 }
 @media (prefers-reduced-motion: reduce) {
   .nw-btn { transition: none; }
@@ -644,10 +649,10 @@ export const CSS = `
 /* Agent / Model section — compact picker. The backend already filters
    hidden model prefs, matching the chat picker list. */
 .nw-model-select {
-  width: 100%; min-height: 42px; padding: 9px 12px;
-  border: 1px solid var(--border); border-radius: 10px;
+  width: auto; max-width: 100%; height: var(--card-action-height, 36px); padding: 0 8px;
+  border: 1px solid var(--border); border-radius: var(--card-action-radius, 9px);
   background: var(--surface); color: var(--text);
-  font-size: 16px; font-family: var(--font); font-weight: 600;
+  font-size: 16px; font-family: var(--font); font-weight: 500;
 }
 .nw-time24 { display: inline-flex; align-items: center; gap: 7px; font-variant-numeric: tabular-nums; }
 .nw-time24 .nw-model-select { width: 72px; }
@@ -893,12 +898,13 @@ export const CSS = `
 .nw-rq__opt--dim { opacity: 0.4; border-color: transparent; }
 .nw-rq__opt:disabled { cursor: default; }
 .nw-rq__submit {
-  display: block; width: 100%; margin-top: 14px; min-height: 44px;
-  padding: 11px; border-radius: 10px; border: none;
+  position: relative; display: block; width: fit-content; margin: 14px 0 0 auto;
+  min-width: var(--card-action-min-width, 104px); min-height: var(--card-action-height, 36px);
+  padding: 0 var(--card-action-pad, 16px); border-radius: var(--card-action-radius, 9px);
+  border: 1px solid var(--btn-edge, color-mix(in srgb, var(--text) 12%, transparent));
   background: var(--btn-fill, var(--surface-2)); color: var(--text);
-  box-shadow: inset 0 0 0 1px var(--btn-edge, color-mix(in srgb, var(--text) 12%, transparent));
-  font-size: 14px; font-weight: 700; cursor: pointer;
-  font-family: var(--font); touch-action: manipulation;
+  font: 600 var(--card-action-font, 14px)/1.2 var(--font); white-space: nowrap; cursor: pointer;
+  touch-action: manipulation;
 }
 @media (hover: hover) {
   .nw-rq__submit:not(:disabled):hover { background: var(--btn-fill-hover, color-mix(in srgb, var(--surface-2) 88%, var(--text))); }
@@ -1081,13 +1087,6 @@ export const CSS = `
 .nw-tts-actions {
   padding: 0 8px 4px; border-top: 1px solid var(--border);
 }
-.nw-inline-button {
-  margin-top: 9px; padding: 0; border: 0; background: transparent;
-  color: var(--text); font: inherit; font-size: 12px; font-weight: 750;
-  cursor: pointer;
-}
-.nw-inline-button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
-.nw-tts-download { width: 100%; margin-top: 15px; justify-content: center; }
 .nw-listening-feedback:empty { display: none; }
 .nw-tts-setup-status {
   margin-top: 14px; padding: 12px 13px; border: 1px solid var(--border);
@@ -1114,7 +1113,6 @@ export const CSS = `
   .nw-choice-card { min-height: 88px; }
   .nw-voice-dependency { grid-template-columns: 48px minmax(0, 1fr); padding: 15px; gap: 12px; }
   .nw-voice-dependency__icon { width: 48px; height: 48px; border-radius: 12px; }
-  .nw-voice-dependency__actions { align-items: stretch; flex-direction: column; }
 }
 
 /* mobius-ui:ReducedMotion v1 -- honor the OS reduce-motion setting */
