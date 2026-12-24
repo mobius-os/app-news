@@ -109,35 +109,17 @@ export const CSS = `
 }
 /* /mobius-ui:Segmented */
 
-/* Reports — top control row */
+/* Reports — the list leads; generation is a separate action. */
 .nw-top-row {
-  display: flex; align-items: center; gap: 10px;
-  margin-bottom: 14px; flex-wrap: wrap;
+  display: flex; align-items: center; justify-content: space-between;
+  column-gap: 12px; row-gap: 6px; flex-wrap: wrap;
+  margin-bottom: 4px; padding: 2px 0 12px;
 }
-/* Generate-report button — accent fill, surface/muted while busy (disabled). */
-.nw-generate-btn {
-  padding: 10px 18px; border-radius: 8px;
-  border: 1px solid var(--border);
-  background: var(--accent-hover, var(--accent)); color: var(--accent-fg);
-  cursor: pointer; font-size: 14px; font-weight: 600; white-space: nowrap;
-  min-height: 48px;
-  touch-action: manipulation; user-select: none;
+.nw-feed-heading {
+  margin: 0; color: var(--text); font-size: 19px; font-weight: 680;
+  letter-spacing: -0.02em;
 }
-/* On a wide canvas this is the report feed's primary action, not a compact
-   utility control. Give it a steady visual footprint without making the
-   narrow/mobile layout consume the whole row. */
-@media (min-width: 640px) {
-  .nw-generate-btn { min-width: 190px; }
-}
-.nw-generate-btn:disabled {
-  background: var(--surface); color: var(--muted); cursor: default; pointer-events: none;
-}
-@media (hover: hover) {
-  .nw-generate-btn:not(:disabled):hover { filter: brightness(0.94); }
-}
-@media (prefers-reduced-motion: no-preference) {
-  .nw-generate-btn:not(:disabled):active { opacity: 0.82; transform: scale(0.97); }
-}
+.nw-feed-status { flex: 0 0 100%; }
 .nw-status-hint { font-size: 12px; color: var(--muted); }
 
 /* Inline offline banner. Sits at the top of the Reports tab when
@@ -388,30 +370,35 @@ export const CSS = `
   .nw-listen-track.is-building span { animation: none; transform: none; }
 }
 
-/* Report feed list. */
-.nw-feed-list { max-width: 760px; margin: 0 auto; display: flex; flex-direction: column; gap: 8px; }
+/* Report feed list: text first, one shared divider between adjacent rows. */
+.nw-feed-list { max-width: 760px; margin: 0 auto; border-top: 1px solid var(--border); }
 .nw-feed-item {
-  width: 100%; min-height: 44px; text-align: left; padding: 13px 15px;
-  border-radius: 10px; border: 1px solid var(--border);
-  background: var(--surface); color: var(--text);
-  cursor: pointer; font-family: var(--font);
-  touch-action: manipulation;
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px;
+  width: 100%; min-height: 54px; text-align: left; padding: 14px 3px 14px 0;
+  border: 0; border-bottom: 1px solid var(--border);
+  background: transparent; color: var(--text);
+  cursor: pointer; font-family: var(--font); touch-action: manipulation;
 }
+.nw-feed-item:focus-visible { outline-offset: -2px; }
 @media (hover: hover) {
-  .nw-feed-item:hover { border-color: var(--accent); }
+  .nw-feed-item:hover { background: var(--hover-wash, var(--surface)); }
 }
-.nw-feed-item[aria-busy="true"] { border-color: var(--accent); }
+.nw-feed-item[aria-busy="true"] { background: var(--sel-fill, var(--surface-2)); }
 @media (prefers-reduced-motion: no-preference) {
-  .nw-feed-item { transition: border-color 0.15s, transform 0.1s, opacity 0.1s; }
-  .nw-feed-item:active,
-  .nw-feed-item[aria-busy="true"] { opacity: 0.85; transform: translateY(1px); }
+  .nw-feed-item { transition: background 0.15s, opacity 0.1s; }
+  .nw-feed-item:active { opacity: 0.78; }
 }
-.nw-feed-date { font-size: 14px; font-weight: 750; color: var(--accent); margin-bottom: 5px; user-select: none; }
-.nw-feed-summary { font-size: 13px; line-height: 1.45; color: var(--muted); }
+.nw-feed-copy { display: grid; min-width: 0; gap: 4px; }
+.nw-feed-headline { font-size: 17px; font-weight: 660; line-height: 1.3; letter-spacing: -0.012em; }
+.nw-feed-date { font-size: 14px; font-weight: 650; line-height: 1.4; }
+.nw-feed-headline + .nw-feed-date { font-size: 12px; font-weight: 500; color: var(--muted); }
+.nw-feed-summary {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
+  font-size: 13px; line-height: 1.5; color: var(--muted);
+}
+.nw-feed-chevron { color: var(--muted); }
 
-/* The chat icon in the reader bar — sits to the right of the digest title. */
-/* Subdued when CLOSED (reads as an affordance, not an active state); accent-
-   tinted only when OPEN, matching app-latex / app-webstudio / app-reflection. */
+/* Reader toolbar keeps Back and Chat on the same neutral footing. */
 .nw-chat-toggle {
   display: inline-flex; align-items: center; justify-content: center;
   min-width: 44px; min-height: 44px; border-radius: 10px;

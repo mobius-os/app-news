@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
 import {
-  normalizeReport, normalizeHtmlReport, htmlToText,
+  normalizeReport, normalizeHtmlReport, htmlToText, reportMastheadTitle,
   safeHref, isReportFilename, reportDateFromFilename,
   reportExtFromFilename, buildFeedbackRecord,
   extractReportQuestions, sanitizeQuestions,
@@ -653,4 +653,11 @@ test('normalizeHtmlReport carries speech hints but never exposes their script', 
   const report = normalizeHtmlReport(html, '2026-08-01')
   assert.equal(report.speechHints.length, 2)
   assert.ok(!/data-report-speech|mobius-speech\+json/.test(report.html))
+})
+
+test('report list titles come from the masthead, not a story or legacy section', () => {
+  assert.equal(reportMastheadTitle({ html: '<article><header><p>Daily digest</p><h1>Today&#x27;s <em>news</em></h1></header><h2>First story</h2></article>' }), "Today's news")
+  assert.equal(reportMastheadTitle({ html: '<article><header><p>Digest</p></header><h1>First story</h1></article>' }), '')
+  assert.equal(reportMastheadTitle({ summary: 'Legacy digest', headlines: ['Story'] }), '')
+  assert.equal(reportMastheadTitle(null), '')
 })
