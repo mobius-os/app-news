@@ -110,5 +110,38 @@
       "@openai/apps-sdk-ui/components/Icon"
     ],
     "esm_deps": []
+  },
+  "store": {
+    "category": "news",
+    "tagline": "A daily briefing on the topics you care about.",
+    "description": "A daily AI-curated news digest you can tune by topic, schedule, and editorial brief.",
+    "keywords": [
+      "news",
+      "daily digest",
+      "research",
+      "articles",
+      "curator",
+      "scheduled"
+    ],
+    "setup": {
+      "required": true,
+      "scope": "app",
+      "label": "Digest setup",
+      "description": "Choose the topics, schedule, and primary/fallback model in the app before relying on scheduled reports.",
+      "fields": [
+        "topics",
+        "schedule",
+        "provider",
+        "model",
+        "fallback"
+      ]
+    },
+    "screenshots": [
+      {
+        "src": "static/store/news-screen.webp",
+        "alt": "Standalone News app screen",
+        "label": "Read a focused briefing in a calm daily feed."
+      }
+    ]
   }
 }
