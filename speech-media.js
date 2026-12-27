@@ -47,30 +47,16 @@ export async function createPitchPreservingSpeechOutput({
   context,
   destination,
   workletUrl,
-  fetcher = globalThis.fetch,
-  BlobClass = globalThis.Blob,
-  urlApi = globalThis.URL,
   WorkletNode = globalThis.AudioWorkletNode,
   onMetrics,
 }) {
   if (!context?.audioWorklet?.addModule || typeof WorkletNode !== 'function') {
     throw new Error('This browser cannot preserve voice pitch while changing speed.')
   }
-  if (typeof fetcher !== 'function' || typeof BlobClass !== 'function'
-    || typeof urlApi?.createObjectURL !== 'function') {
-    throw new Error('The pitch-preserving speech processor could not be loaded.')
-  }
-  const response = await fetcher(workletUrl, { credentials: 'same-origin' })
-  if (!response?.ok) {
-    throw new Error(`The pitch-preserving speech processor returned ${response?.status || 'an error'}.`)
-  }
-  const sourceText = await response.text()
-  const moduleUrl = urlApi.createObjectURL(new BlobClass([sourceText], { type: 'text/javascript' }))
-  try {
-    await context.audioWorklet.addModule(moduleUrl)
-  } finally {
-    urlApi.revokeObjectURL?.(moduleUrl)
-  }
+  // Load the worklet from its served address, never through a blob: URL. Safari
+  // refuses a blob worklet module in an app's isolated frame ("Cross-origin
+  // script load denied by Cross-Origin Resource Sharing policy").
+  await context.audioWorklet.addModule(workletUrl)
 
   const node = new WorkletNode(context, PITCH_PROCESSOR, {
     numberOfInputs: 1,

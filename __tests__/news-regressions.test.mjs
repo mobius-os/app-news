@@ -581,29 +581,19 @@ test('audio-clock queue stays contiguous across live pitch-preserving speed chan
       return source
     },
   }
-  const revoked = []
   const metrics = []
   const output = await createPitchPreservingSpeechOutput({
     context,
     destination: { id: 'native-media' },
     workletUrl: '/speech/pitch.js',
-    fetcher: async (url, options) => ({
-      ok: url === '/speech/pitch.js' && options.credentials === 'same-origin',
-      async text() { return 'registerProcessor()' },
-    }),
-    BlobClass: class { constructor(parts, options) { this.parts = parts; this.options = options } },
-    urlApi: {
-      createObjectURL: () => 'blob:pitch',
-      revokeObjectURL: (url) => revoked.push(url),
-    },
     WorkletNode: FakeWorkletNode,
     onMetrics: value => metrics.push(value),
   })
 
   assert.equal(worklet.name, 'soundtouch-processor')
   assert.deepEqual(worklet.options.outputChannelCount, [1])
-  assert.deepEqual(context.audioWorklet.modules, ['blob:pitch'])
-  assert.deepEqual(revoked, ['blob:pitch'])
+  assert.deepEqual(context.audioWorklet.modules, ['/speech/pitch.js'],
+    'Safari refuses a blob: worklet module in the isolated app frame')
   worklet.port.onmessage({ data: { type: 'metrics', underrunCount: 3 } })
   assert.deepEqual(metrics, [{ type: 'metrics', underrunCount: 3 }])
 
