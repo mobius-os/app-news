@@ -654,6 +654,8 @@ export const CSS = `
   background: var(--surface); color: var(--text);
   font-size: 16px; font-family: var(--font); font-weight: 500;
 }
+/* The browser's own arrow sits against the edge whatever the padding, so draw one. */
+.nw-model-select { appearance: none; padding-right: 28px; background-image: linear-gradient(45deg, transparent 43%, var(--muted) 43% 57%, transparent 57%), linear-gradient(135deg, transparent 43%, var(--muted) 43% 57%, transparent 57%); background-position: right 15px center, right 10px center; background-size: 6px 6px; background-repeat: no-repeat; }
 .nw-time24 { display: inline-flex; align-items: center; gap: 7px; font-variant-numeric: tabular-nums; }
 .nw-time24 .nw-model-select { width: 72px; }
 .nw-model-meta { margin-top: 8px; font-size: 12px; color: var(--muted); line-height: 1.5; }
